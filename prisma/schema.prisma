@@ -1,0 +1,130 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum CampaignStatus {
+  DRAFT
+  READY
+  APPROVED
+  RUNNING
+  PAUSED
+  COMPLETED
+  CANCELLED
+}
+
+enum JobStatus {
+  QUEUED
+  SENDING
+  SENT
+  FAILED
+  SKIPPED
+  BOUNCED
+  REPLIED
+}
+
+model User {
+  id           String                  @id @default(cuid())
+  email        String                  @unique
+  passwordHash String
+  createdAt    DateTime                @default(now())
+  accounts     ConnectedEmailAccount[]
+  campaigns    Campaign[]
+  templates    EmailTemplate[]
+}
+
+model ConnectedEmailAccount {
+  id                    String   @id @default(cuid())
+  userId                String
+  user                  User     @relation(fields: [userId], references: [id])
+  emailAddress          String
+  encryptedRefreshToken String
+  createdAt             DateTime @default(now())
+
+  @@unique([userId, emailAddress])
+}
+
+model Campaign {
+  id         String         @id @default(cuid())
+  userId     String
+  user       User           @relation(fields: [userId], references: [id])
+  name       String
+  status     CampaignStatus @default(DRAFT)
+  approvedAt DateTime?
+  createdAt  DateTime       @default(now())
+  recipients Recipient[]
+  documents  Document[]
+  jobs       EmailJob[]
+}
+
+model Recipient {
+  id               String   @id @default(cuid())
+  campaignId       String
+  campaign         Campaign @relation(fields: [campaignId], references: [id])
+  name             String
+  email            String
+  documentRef      String
+  subject          String?
+  message          String?
+  documentId       String?
+  mappingConfirmed Boolean  @default(false)
+
+  @@unique([campaignId, email])
+}
+
+model Document {
+  id          String   @id @default(cuid())
+  campaignId  String
+  campaign    Campaign @relation(fields: [campaignId], references: [id])
+  filename    String
+  sizeBytes   Int
+  sha256      String
+  storagePath String
+  createdAt   DateTime @default(now())
+}
+
+model EmailTemplate {
+  id      String @id @default(cuid())
+  userId  String
+  user    User   @relation(fields: [userId], references: [id])
+  name    String
+  subject String
+  body    String
+}
+
+model EmailJob {
+  id             String    @id @default(cuid())
+  campaignId     String
+  campaign       Campaign  @relation(fields: [campaignId], references: [id])
+  recipientId    String
+  documentId     String
+  to             String
+  filename       String
+  storagePath    String
+  verified       Boolean   @default(false)
+  nextAttemptAt  DateTime  @default(now())
+  subject        String
+  body           String
+  status         JobStatus @default(QUEUED)
+  attempts       Int       @default(0)
+  gmailMessageId String?
+  error          String?
+  idempotencyKey String    @unique
+  updatedAt      DateTime  @updatedAt
+  logs           EmailLog[]
+
+  @@index([campaignId, status, nextAttemptAt])
+}
+
+model EmailLog {
+  id        String   @id @default(cuid())
+  jobId     String
+  job       EmailJob @relation(fields: [jobId], references: [id])
+  event     String
+  detail    String?
+  createdAt DateTime @default(now())
+}
