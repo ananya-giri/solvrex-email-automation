@@ -11,7 +11,7 @@ export function checkDoc(name: string, buf: Buffer): string | null {
 export async function analyze(buf: Buffer, filename: string, files: string[], given?: Record<string, string | undefined>) {
   const sheet = await parseSpreadsheet(buf, filename);
   const mapping = given ?? autoMapColumns(sheet.headers);
-  if (!mapping.email || !mapping.documentRef) return { sheet, mapping, needsMapping: true as const };
+  if (!mapping.name || !mapping.email || !mapping.documentRef) return { sheet, mapping, needsMapping: true as const };
   const rows = mapRows(sheet.rows, mapping);
   const issues = validateRows(rows);
   const matches = matchDocuments(rows.map(r => ({ email: normalizeEmail(r.email), documentRef: r.documentRef })), files);

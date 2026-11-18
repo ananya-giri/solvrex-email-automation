@@ -24,7 +24,7 @@ export function buildJobs(rows: Row[], files: string[], tpl: { subject: string; 
     const filename = (m[i] as { filename: string }).filename;
     const vars = { name: r.name, document: filename, sender };
     return { to: normalizeEmail(r.email), filename, verified: true,
-      subject: render(r.subject || tpl.subject, vars), body: render(r.message || tpl.body, vars) };
+      subject: render(tpl.subject, vars), body: render(tpl.body, vars) };
   });
 }
 /** Only RUNNING campaigns send. Pause/cancel stop the loop; SENT/SKIPPED/FAILED jobs are never reclaimed. */

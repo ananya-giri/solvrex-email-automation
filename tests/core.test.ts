@@ -10,8 +10,9 @@ describe('validation', () => {
       { name: 'B', email: ' A@X.com ', documentRef: 'b.pdf' },
       { name: 'C', email: 'nope', documentRef: 'c.pdf' },
       { name: 'D', email: '', documentRef: 'd.pdf' },
+      { name: '', email: 'e@x.com', documentRef: 'e.pdf' },
     ]).map(i => i.type);
-    expect(t).toEqual(['DUPLICATE', 'INVALID_EMAIL', 'MISSING_EMAIL']);
+    expect(t).toEqual(['DUPLICATE', 'INVALID_EMAIL', 'MISSING_EMAIL', 'MISSING_NAME']);
   });
   it('maps flexible headers', () => {
     expect(autoMapColumns(['Recipient Name', 'E-mail', 'Document Name']).documentRef).toBe('Document Name');

@@ -9,6 +9,7 @@ export default async function Root({ children }: { children: React.ReactNode }) 
       <div className="text-lg font-semibold">Solvrex</div>
       <Link className="block hover:text-white" href="/">Dashboard</Link>
       <Link className="block hover:text-white" href="/campaigns/new">New Campaign</Link>
+      <Link className="block hover:text-white" href="/settings">Settings</Link>
       <div className="pt-6 text-xs text-slate-400">{user.email}<br/>Mail mode: {process.env.MAIL_MODE ?? 'mock'}</div>
       <form action="/api/auth" method="post"><input type="hidden" name="mode" value="logout"/><button className="text-sm underline">Log out</button></form>
     </aside>}

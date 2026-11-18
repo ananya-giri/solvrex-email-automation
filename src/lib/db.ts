@@ -8,6 +8,7 @@ export interface Db {
   campaign: { findUnique(a: unknown): Promise<unknown>; update(a: unknown): Promise<unknown>; findMany(a: unknown): Promise<unknown[]> };
   emailJob: { update(a: unknown): Promise<unknown>; createMany(a: unknown): Promise<unknown>; updateMany(a: unknown): Promise<unknown>; count(a: unknown): Promise<number> };
   emailLog: { create(a: unknown): Promise<unknown> };
+  connectedEmailAccount: { findFirst(a: unknown): Promise<unknown> };
 }
 type DbJob = Job & { storagePath: string };
 

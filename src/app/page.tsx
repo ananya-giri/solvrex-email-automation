@@ -16,6 +16,6 @@ export default async function Dashboard() {
     <div className="rounded bg-white p-4 shadow"><h2 className="mb-2 font-medium">Campaigns</h2>
       {camps.length === 0 ? <p className="text-slate-500">No campaigns yet. <Link className="underline" href="/campaigns/new">Create one</Link>.</p> :
       <table className="w-full text-left text-sm"><thead><tr><th>Name</th><th>Status</th><th>Emails</th><th>Created</th><th>Actions</th></tr></thead><tbody>
-        {camps.map(c => <tr key={c.id} className="border-t"><td className="py-2">{c.name}</td><td>{c.status}</td><td>{c._count.jobs}</td><td>{c.createdAt.toISOString().slice(0, 10)}</td><td><Controls id={c.id} status={c.status}/></td></tr>)}
+        {camps.map(c => <tr key={c.id} className="border-t"><td className="py-2"><Link className="underline" href={`/campaigns/${c.id}`}>{c.name}</Link></td><td>{c.status}</td><td>{c._count.jobs}</td><td>{c.createdAt.toISOString().slice(0, 10)}</td><td><Controls id={c.id} status={c.status}/></td></tr>)}
       </tbody></table>}</div></div>);
 }

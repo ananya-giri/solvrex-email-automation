@@ -3,11 +3,12 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 export const normalizeEmail = (e: string) => e.trim().toLowerCase();
 export const isValidEmail = (e: string) => e.length <= 254 && EMAIL_RE.test(normalizeEmail(e));
 
-export interface RowIssue { row: number; type: 'MISSING_EMAIL' | 'INVALID_EMAIL' | 'DUPLICATE'; email: string }
+export interface RowIssue { row: number; type: 'MISSING_NAME' | 'MISSING_EMAIL' | 'INVALID_EMAIL' | 'DUPLICATE'; email: string }
 export function validateRows(rows: Row[]): RowIssue[] {
   const seen = new Set<string>();
   const issues: RowIssue[] = [];
   rows.forEach((r, i) => {
+    if (!String(r.name ?? '').trim()) issues.push({ row: i + 2, type: 'MISSING_NAME', email: normalizeEmail(r.email ?? '') });
     const email = normalizeEmail(r.email ?? '');
     if (!email) { issues.push({ row: i + 2, type: 'MISSING_EMAIL', email }); return; }
     if (!isValidEmail(email)) { issues.push({ row: i + 2, type: 'INVALID_EMAIL', email }); return; }

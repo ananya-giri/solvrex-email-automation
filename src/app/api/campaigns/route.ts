@@ -6,6 +6,7 @@ import { prisma } from '@/lib/prisma';
 import { getUser } from '@/lib/session';
 import { analyze, checkDoc } from '@/lib/analyze';
 import { buildJobs } from '@/lib/processor';
+import { extractZip, assertNoDuplicateNames } from '@/lib/zipSafe';
 import { approveCampaign } from '@/lib/service';
 import { normalizeEmail } from '@/lib/validation';
 export async function POST(req: Request) {
@@ -13,13 +14,23 @@ export async function POST(req: Request) {
   try {
     const f = await req.formData();
     if (f.get('approved') !== 'true') throw new Error('Explicit approval is required');
-    const sheet = f.get('sheet') as File; const docs = f.getAll('docs') as File[];
-    const bufs = await Promise.all(docs.map(async d => ({ name: d.name, buf: Buffer.from(await d.arrayBuffer()) })));
+    const subject = String(f.get('subject') ?? '').trim();
+    const body = String(f.get('body') ?? '').trim();
+    if (!subject || !body) throw new Error('Email subject and message are required');
+    if (subject.length > 998 || body.length > 100_000) throw new Error('Email subject or message is too long');
+    const sheet = f.get('sheet') as File; if (!sheet) throw new Error('Upload a recipient spreadsheet');
+    const docs = f.getAll('docs') as File[];
+    let bufs: { name: string; buf: Buffer }[] = await Promise.all(docs.map(async d => ({ name: d.name, buf: Buffer.from(await d.arrayBuffer()) })));
+    const zip = f.get('zip') as File | null;
+    if (zip && zip.size) bufs = bufs.concat((await extractZip(Buffer.from(await zip.arrayBuffer()))).files.map(d => ({ name: d.name, buf: d.buf })));
+    assertNoDuplicateNames(bufs.map(d => d.name));
     for (const d of bufs) { const err = checkDoc(d.name, d.buf); if (err) throw new Error(err); }
     const a = await analyze(Buffer.from(await sheet.arrayBuffer()), sheet.name, bufs.map(d => d.name), JSON.parse(String(f.get('mapping'))));
-    if (a.needsMapping) throw new Error('Map the email and document columns first');
+    if (a.needsMapping) throw new Error('Map the name, email and document columns first');
     const confirmed = new Set<string>(JSON.parse(String(f.get('confirmedShared') ?? '[]')));
-    const drafts = buildJobs(a.rows, bufs.map(d => d.name), { subject: String(f.get('subject')), body: String(f.get('body')) }, user.email, confirmed);
+    const acct = await prisma.connectedEmailAccount.findFirst({ where: { userId: user.id } });
+    const sender: string = acct?.emailAddress ?? user.email;
+    const drafts = buildJobs(a.rows, bufs.map(d => d.name), { subject, body }, sender, confirmed);
     const c = await prisma.campaign.create({ data: { userId: user.id, name: String(f.get('name') || sheet.name) } });
     const dir = path.join(process.env.UPLOAD_DIR ?? './uploads', c.id); await mkdir(dir, { recursive: true });
     const docId: Record<string, string> = {};
