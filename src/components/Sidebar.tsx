@@ -8,8 +8,6 @@ import {
   Send,
   Plus,
   FileText,
-  Users,
-  BarChart2,
   Settings,
   LogOut,
   Mail,
@@ -45,9 +43,7 @@ export default function Sidebar({ user }: SidebarProps) {
     { label: 'Dashboard', href: '/', icon: LayoutDashboard },
     { label: 'Campaigns', href: '/campaigns', icon: Send },
     { label: 'New Campaign', href: '/campaigns/new', icon: Plus },
-    { label: 'Email Templates', href: '/campaigns/new', icon: FileText },
-    { label: 'Contacts', href: '/campaigns', icon: Users },
-    { label: 'Analytics', href: '/', icon: BarChart2 },
+    { label: 'Email Templates', href: '/templates', icon: FileText },
     { label: 'Settings', href: '/settings', icon: Settings },
   ];
 
@@ -64,7 +60,7 @@ export default function Sidebar({ user }: SidebarProps) {
           </div>
           <div>
             <div className="font-extrabold text-xl text-white tracking-tight leading-none">
-              SolveX
+              Solvrex
             </div>
             <div className="text-[10px] text-slate-400 font-medium tracking-wide mt-1">
               Email Automation
@@ -88,6 +84,7 @@ export default function Sidebar({ user }: SidebarProps) {
             (item.label === 'Dashboard' && pathname === '/') ||
             (item.label === 'Campaigns' && pathname.startsWith('/campaigns') && pathname !== '/campaigns/new') ||
             (item.label === 'New Campaign' && pathname === '/campaigns/new') ||
+            (item.label === 'Email Templates' && pathname.startsWith('/templates')) ||
             (item.label === 'Settings' && pathname === '/settings');
 
           return (
@@ -172,7 +169,7 @@ export default function Sidebar({ user }: SidebarProps) {
               <Sparkles className="w-6 h-6" />
             </div>
             <div className="text-center">
-              <h3 className="text-lg font-bold">SolveX Pro Tier</h3>
+              <h3 className="text-lg font-bold">Solvrex Pro Tier</h3>
               <p className="text-xs text-slate-400 mt-1">
                 Unlimited email campaigns, dedicated IP pools, custom SMTP, and AI subject line optimization.
               </p>
@@ -197,7 +194,7 @@ export default function Sidebar({ user }: SidebarProps) {
           <div className="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center text-white">
             <Mail className="w-4 h-4" />
           </div>
-          <span className="font-extrabold text-base tracking-tight">SolveX</span>
+          <span className="font-extrabold text-base tracking-tight">Solvrex</span>
         </div>
         <button
           onClick={() => setMobileOpen(true)}

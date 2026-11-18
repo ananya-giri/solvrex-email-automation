@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { DEFAULT_TEMPLATE, render } from '@/lib/templates';
 import {
@@ -24,16 +24,17 @@ import StickyActionBar from '@/components/campaign/StickyActionBar';
 
 export default function NewCampaign() {
   const r = useRouter();
+  const searchParams = useSearchParams();
 
   // File states
   const [sheet, setSheet] = useState<File | null>(null);
   const [docs, setDocs] = useState<File[]>([]);
   const [zip, setZip] = useState<File | null>(null);
 
-  // Campaign & Template states
-  const [name, setName] = useState('');
-  const [subject, setSubject] = useState(DEFAULT_TEMPLATE.subject);
-  const [body, setBody] = useState(DEFAULT_TEMPLATE.body);
+  // Campaign & Template states (prefilled if passed from Templates page)
+  const [name, setName] = useState(searchParams.get('name') || '');
+  const [subject, setSubject] = useState(searchParams.get('subject') || DEFAULT_TEMPLATE.subject);
+  const [body, setBody] = useState(searchParams.get('body') || DEFAULT_TEMPLATE.body);
 
   // Analysis and mapping states
   const [a, setA] = useState<PreviewAnalysis | null>(null);
