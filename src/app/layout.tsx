@@ -1,17 +1,34 @@
 import './globals.css';
-import Link from 'next/link';
 import { getUser } from '@/lib/session';
-export const metadata = { title: 'Solvrex' };
+import Sidebar from '@/components/Sidebar';
+
+export const metadata = {
+  title: 'Solvrex | Premium Email Automation',
+  description: 'Enterprise email automation agent with personalized document dispatch and real-time deliverability tracking.',
+};
+
 export default async function Root({ children }: { children: React.ReactNode }) {
   const user = await getUser();
-  return (<html lang="en"><body className="flex min-h-screen bg-slate-100 text-slate-900">
-    {user && <aside className="w-56 bg-slate-900 p-4 text-slate-200 space-y-3">
-      <div className="text-lg font-semibold">Solvrex</div>
-      <Link className="block hover:text-white" href="/">Dashboard</Link>
-      <Link className="block hover:text-white" href="/campaigns/new">New Campaign</Link>
-      <Link className="block hover:text-white" href="/settings">Settings</Link>
-      <div className="pt-6 text-xs text-slate-400">{user.email}<br/>Mail mode: {process.env.MAIL_MODE ?? 'mock'}</div>
-      <form action="/api/auth" method="post"><input type="hidden" name="mode" value="logout"/><button className="text-sm underline">Log out</button></form>
-    </aside>}
-    <main className="flex-1 p-8">{children}</main></body></html>);
+  const mailMode = process.env.MAIL_MODE ?? 'mock';
+
+  return (
+    <html lang="en">
+      <body className="min-h-screen bg-[#f4f7fc] text-slate-800 flex flex-col lg:flex-row font-sans selection:bg-indigo-500 selection:text-white">
+        {user ? (
+          <>
+            <Sidebar user={user} mailMode={mailMode} />
+            <div className="flex-1 flex flex-col min-w-0">
+              <main className="flex-1 p-4 sm:p-6 lg:p-7 max-w-[1550px] w-full mx-auto">
+                {children}
+              </main>
+            </div>
+          </>
+        ) : (
+          <main className="flex-1 flex flex-col justify-center min-h-screen">
+            {children}
+          </main>
+        )}
+      </body>
+    </html>
+  );
 }
