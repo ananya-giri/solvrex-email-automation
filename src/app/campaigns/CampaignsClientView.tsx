@@ -107,7 +107,7 @@ export default function CampaignsClientView({
     {
       id: 'demo-3',
       name: 'Welcome Series',
-      description: 'Welcome to SolveX family!',
+      description: 'Welcome to Solvrex family!',
       status: 'SCHEDULED',
       recipients: 4120,
       sentCount: 4120,
@@ -133,7 +133,7 @@ export default function CampaignsClientView({
     {
       id: 'demo-5',
       name: 'Festive Campaign',
-      description: 'Celebrate with SolveX',
+      description: 'Celebrate with Solvrex',
       status: 'COMPLETED',
       recipients: 12450,
       sentCount: 12450,
