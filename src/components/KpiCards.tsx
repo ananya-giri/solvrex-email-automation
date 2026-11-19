@@ -15,18 +15,18 @@ export default function KpiCards({
   pending,
   documents,
 }: KpiCardsProps) {
-  const displayProcessed = processed > 0 ? processed.toLocaleString() : '12,540';
-  const displaySent = sent > 0 ? sent.toLocaleString() : '11,892';
-  const displayFailed = failed > 0 ? failed.toLocaleString() : '156';
-  const displayPending = pending > 0 ? pending.toLocaleString() : '412';
-  const displayDocs = documents > 0 ? documents.toLocaleString() : '724';
+  const displayProcessed = (processed ?? 0).toLocaleString();
+  const displaySent = (sent ?? 0).toLocaleString();
+  const displayFailed = (failed ?? 0).toLocaleString();
+  const displayPending = (pending ?? 0).toLocaleString();
+  const displayDocs = (documents ?? 0).toLocaleString();
 
   const cards = [
     {
       title: 'Emails Processed',
       value: displayProcessed,
-      trend: '↑ +12% vs last month',
-      trendColor: 'text-emerald-500',
+      trend: processed > 0 ? '✓ Live database synced' : 'Real-time count',
+      trendColor: processed > 0 ? 'text-emerald-500' : 'text-slate-400',
       icon: Mail,
       iconBg: 'bg-[#eff6ff] text-[#3b82f6]',
       lineColor: '#3b82f6',
@@ -40,8 +40,8 @@ export default function KpiCards({
     {
       title: 'Sent',
       value: displaySent,
-      trend: '↑ +15% vs last month',
-      trendColor: 'text-emerald-500',
+      trend: sent > 0 ? '✓ Delivered' : 'Real-time count',
+      trendColor: sent > 0 ? 'text-emerald-500' : 'text-slate-400',
       icon: Send,
       iconBg: 'bg-[#ecfdf5] text-[#10b981]',
       lineColor: '#10b981',
@@ -55,8 +55,8 @@ export default function KpiCards({
     {
       title: 'Failed',
       value: displayFailed,
-      trend: '↓ -8% vs last month',
-      trendColor: 'text-rose-500',
+      trend: failed > 0 ? 'Requires attention' : '0 errors',
+      trendColor: failed > 0 ? 'text-rose-500' : 'text-slate-400',
       icon: AlertCircle,
       iconBg: 'bg-[#fef2f2] text-[#ef4444]',
       lineColor: '#f43f5e',
