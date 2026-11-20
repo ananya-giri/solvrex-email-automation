@@ -17,6 +17,7 @@ import {
   Sparkles,
   ArrowRight,
   GitBranch,
+  Zap,
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -45,6 +46,7 @@ export default function Sidebar({ user }: SidebarProps) {
     { label: 'Campaigns', href: '/campaigns', icon: Send },
     { label: 'New Campaign', href: '/campaigns/new', icon: Plus },
     { label: 'Inbox Sorter', href: '/sorter', icon: GitBranch },
+    { label: 'Automations', href: '/automations', icon: Zap },
     { label: 'Email Templates', href: '/templates', icon: FileText },
     { label: 'Settings', href: '/settings', icon: Settings },
   ];
@@ -87,6 +89,7 @@ export default function Sidebar({ user }: SidebarProps) {
             (item.label === 'Campaigns' && pathname.startsWith('/campaigns') && pathname !== '/campaigns/new') ||
             (item.label === 'New Campaign' && pathname === '/campaigns/new') ||
             (item.label === 'Inbox Sorter' && pathname.startsWith('/sorter')) ||
+            (item.label === 'Automations' && pathname.startsWith('/automations')) ||
             (item.label === 'Email Templates' && pathname.startsWith('/templates')) ||
             (item.label === 'Settings' && pathname === '/settings');
 

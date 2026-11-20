@@ -19,11 +19,21 @@ export default function ActivityChart({ initialData }: ActivityChartProps) {
   const [activeRange, setActiveRange] = useState<'7D' | '30D' | '90D'>('7D');
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
-  const dates = ['Nov 12', 'Nov 13', 'Nov 14', 'Nov 15', 'Nov 16', 'Nov 17', 'Nov 18'];
+  const dates = initialData && initialData.length > 0
+    ? initialData.map((d) => d.label)
+    : ['Day 1', 'Day 2', 'Day 3', 'Day 4', 'Day 5', 'Day 6', 'Today'];
 
-  const sentValues = [4000, 5200, 4800, 6200, 7100, 6600, 5800];
-  const openedValues = [2400, 3100, 2900, 4100, 4800, 4400, 3700];
-  const clickedValues = [1200, 1600, 1400, 2300, 3100, 2700, 2100];
+  const sentValues = initialData && initialData.length > 0
+    ? initialData.map((d) => d.sent)
+    : [0, 0, 0, 0, 0, 0, 0];
+
+  const openedValues = initialData && initialData.length > 0
+    ? initialData.map((d) => d.opened)
+    : [0, 0, 0, 0, 0, 0, 0];
+
+  const clickedValues = initialData && initialData.length > 0
+    ? initialData.map((d) => d.clicked)
+    : [0, 0, 0, 0, 0, 0, 0];
 
   const width = 640;
   const height = 220;
@@ -34,7 +44,9 @@ export default function ActivityChart({ initialData }: ActivityChartProps) {
 
   const chartW = width - padLeft - padRight;
   const chartH = height - padTop - padBottom;
-  const maxVal = 8000;
+  
+  const highest = Math.max(...sentValues, ...openedValues, ...clickedValues, 0);
+  const maxVal = highest > 0 ? Math.max(10, Math.ceil(highest * 1.3)) : 10;
 
   const getPt = (val: number, idx: number) => {
     const x = padLeft + (idx / (dates.length - 1)) * chartW;
@@ -60,10 +72,10 @@ export default function ActivityChart({ initialData }: ActivityChartProps) {
   };
 
   const yTicks = [
-    { label: '8k', val: 8000 },
-    { label: '6k', val: 6000 },
-    { label: '4k', val: 4000 },
-    { label: '2k', val: 2000 },
+    { label: maxVal >= 1000 ? `${Math.round(maxVal / 1000)}k` : `${maxVal}`, val: maxVal },
+    { label: maxVal >= 1000 ? `${Math.round((maxVal * 0.75) / 1000)}k` : `${Math.round(maxVal * 0.75)}`, val: Math.round(maxVal * 0.75) },
+    { label: maxVal >= 1000 ? `${Math.round((maxVal * 0.5) / 1000)}k` : `${Math.round(maxVal * 0.5)}`, val: Math.round(maxVal * 0.5) },
+    { label: maxVal >= 1000 ? `${Math.round((maxVal * 0.25) / 1000)}k` : `${Math.round(maxVal * 0.25)}`, val: Math.round(maxVal * 0.25) },
     { label: '0', val: 0 },
   ];
 
