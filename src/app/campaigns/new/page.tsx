@@ -179,10 +179,10 @@ export default function NewCampaign() {
   const step2Done = Boolean(sheet && (docs.length > 0 || zip));
   const step3Done = Boolean(
     a &&
-      !a.needsMapping &&
-      a.issues.length === 0 &&
-      !matches.some((m) => m.status === 'MISSING' || m.status === 'AMBIGUOUS') &&
-      !sharedW.some((m) => !shared.includes(m.recipientEmail))
+    !a.needsMapping &&
+    a.issues.length === 0 &&
+    !matches.some((m) => m.status === 'MISSING' || m.status === 'AMBIGUOUS') &&
+    !sharedW.some((m) => !shared.includes(m.recipientEmail))
   );
   const step4Done = step3Done && ok;
 
@@ -201,7 +201,7 @@ export default function NewCampaign() {
   const totalAttachments = matches.filter((m) => m.status === 'MATCHED' || m.status === 'SHARED_WARNING').length;
 
   return (
-    <div className="max-w-7xl mx-auto px-6 lg:px-10 py-8 space-y-6 lg:space-y-8 pb-32 animate-fade-in relative">
+    <div className="space-y-6 pb-32 animate-fade-in relative w-full">
       {/* 1. Hero Card: Matches Campaigns page exact hero gradient and decorative flight trail */}
       <div className="relative rounded-3xl bg-gradient-to-r from-[#f5f3ff] via-[#ede9fe]/60 to-[#fdf2f8]/40 border border-indigo-100/80 p-6 sm:p-8 overflow-hidden shadow-xs">
         {/* Decorative Dotted Flight Trail & Airplane */}
