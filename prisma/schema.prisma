@@ -128,3 +128,27 @@ model EmailLog {
   detail    String?
   createdAt DateTime @default(now())
 }
+
+model AutomationLog {
+  id           String   @id @default(cuid())
+  workflowName String
+  action       String
+  sender       String
+  subject      String?
+  detail       String?
+  status       String   @default("SUCCESS")
+  createdAt    DateTime @default(now())
+
+  @@index([workflowName, createdAt])
+}
+
+model AutomationWorkflowState {
+  id        String    @id @default(cuid())
+  key       String    @unique
+  name      String
+  status    String    @default("ACTIVE")
+  lastRunAt DateTime?
+  totalRuns Int       @default(0)
+  updatedAt DateTime  @updatedAt
+}
+
