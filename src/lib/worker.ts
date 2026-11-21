@@ -9,6 +9,7 @@ import {
   type GmailSorterClient,
   type SortResult,
 } from './sorter';
+import { runCentralAutomationsEngine } from './automations-engine';
 
 type Camp = { id: string; userId: string; approvedAt: Date | null };
 const mockMailer = new MockMailer();
@@ -151,7 +152,24 @@ export async function tickInbound(
   return allResults;
 }
 
-/** Unified tick running both outbound dispatch and inbound sorting. */
+let lastEngineTick = 0;
+
+/**
+ * Periodically executes Workflow 1 (Auto-Reply) & Workflow 3 (Forward)
+ * across ALL connected email accounts in the database.
+ */
+export async function tickAutomations() {
+  const now = Date.now();
+  if (now - lastEngineTick < 30_000) return;
+  lastEngineTick = now;
+  try {
+    await runCentralAutomationsEngine();
+  } catch (err: any) {
+    console.error('[Worker Automation Engine] Error:', err.message);
+  }
+}
+
+/** Unified tick running outbound dispatch, inbound sorting, and multi-tenant automations. */
 export async function tick(
   db: Db,
   mailerFor?: (c: Camp) => Promise<Mailer> | Mailer,
@@ -159,6 +177,7 @@ export async function tick(
 ) {
   await tickOutbound(db, mailerFor);
   await tickInbound(db, sorterFor);
+  await tickAutomations();
 }
 
 export function runWorker(

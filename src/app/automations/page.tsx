@@ -64,6 +64,8 @@ export default function AutomationsPage() {
   const [showWebhookModal, setShowWebhookModal] = useState(false);
   const [updatingKey, setUpdatingKey] = useState<string | null>(null);
   const [webhookUrl, setWebhookUrl] = useState<string>('/api/webhooks/n8n');
+  const [runningEngine, setRunningEngine] = useState(false);
+  const [engineMessage, setEngineMessage] = useState<string | null>(null);
 
   const fetchData = async () => {
     try {
@@ -88,7 +90,43 @@ export default function AutomationsPage() {
       setWebhookUrl(`${window.location.origin}/api/webhooks/n8n`);
     }
     fetchData();
+
+    // Background Autonomous Polling: Auto-checks all connected accounts every 30 seconds
+    const interval = setInterval(() => {
+      fetch('/api/automations/engine', { method: 'POST' })
+        .then((res) => res.json())
+        .then((data) => {
+          if (data?.totalRepliesSent > 0 || data?.totalForwardsSent > 0) {
+            fetchData();
+          }
+        })
+        .catch(() => {});
+    }, 30000);
+
+    return () => clearInterval(interval);
   }, []);
+
+  const runLiveEngine = async () => {
+    try {
+      setRunningEngine(true);
+      setEngineMessage(null);
+      const res = await fetch('/api/automations/engine', { method: 'POST' });
+      const data = await res.json();
+      if (data.success) {
+        setEngineMessage(
+          `Processed ${data.totalAccountsProcessed} account(s): ${data.totalRepliesSent} auto-replies, ${data.totalForwardsSent} forwards`
+        );
+        await fetchData();
+      } else {
+        setEngineMessage(data.error || 'Engine encountered an issue');
+      }
+    } catch (err: any) {
+      setEngineMessage(err.message || 'Failed to trigger engine');
+    } finally {
+      setRunningEngine(false);
+      setTimeout(() => setEngineMessage(null), 7000);
+    }
+  };
 
   const toggleWorkflow = async (key: string, currentStatus: 'ACTIVE' | 'PAUSED') => {
     try {
@@ -166,6 +204,16 @@ export default function AutomationsPage() {
           </button>
 
           <button
+            onClick={runLiveEngine}
+            disabled={runningEngine}
+            className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition-all flex items-center gap-1.5 shadow-sm shadow-emerald-600/25 disabled:opacity-50"
+            title="Polls unread mail and executes Auto-Reply and Team Forwarding across all connected Gmail accounts"
+          >
+            <Zap className={`w-3.5 h-3.5 ${runningEngine ? 'animate-bounce text-amber-300' : 'text-white'}`} />
+            {runningEngine ? 'Scanning & Executing...' : 'Run Automation Engine'}
+          </button>
+
+          <button
             onClick={fetchData}
             disabled={loading}
             className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white border border-slate-200/90 text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition-all flex items-center gap-1.5 shadow-2xs"
@@ -185,6 +233,22 @@ export default function AutomationsPage() {
           </a>
         </div>
       </div>
+
+      {/* Engine Status Notification */}
+      {engineMessage && (
+        <div className="p-3.5 rounded-2xl bg-gradient-to-r from-emerald-50 to-teal-50 border border-emerald-200/80 text-emerald-800 text-xs font-medium flex items-center justify-between shadow-2xs animate-fade-in">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span>{engineMessage}</span>
+          </div>
+          <button
+            onClick={() => setEngineMessage(null)}
+            className="text-emerald-600 hover:text-emerald-800 p-1"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* 2. Four KPI Cards with Sparklines */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
