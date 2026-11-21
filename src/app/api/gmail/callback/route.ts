@@ -12,6 +12,10 @@ export async function GET(req: Request) {
   try {
     const t = await exchangeCode(q.get('code')!);
     if (!t.refresh_token) return back('error=Google+returned+no+refresh+token');
+    const grantedScope = q.get('scope') ?? '';
+    if (!grantedScope.includes('gmail')) {
+      return back('error=Please+reconnect+and+make+sure+to+check+the+Gmail+permission+checkboxes+on+Google+sign-in+screen');
+    }
     const emailAddress = emailFromIdToken(t.id_token), enc = encrypt(t.refresh_token);
     await prisma.connectedEmailAccount.deleteMany({ where: { userId: u.id, NOT: { emailAddress } } });
     await prisma.connectedEmailAccount.upsert({ where: { userId_emailAddress: { userId: u.id, emailAddress } },

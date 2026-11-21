@@ -254,7 +254,7 @@ export default function TemplatesClientView({
   ];
 
   return (
-    <div className="space-y-6 pb-16 animate-fade-in relative max-w-[1500px] mx-auto">
+    <div className="space-y-6 pb-16 animate-fade-in relative w-full">
       {/* 1. Hero Section with soft lavender gradient & flying airplane */}
       <div className="relative rounded-3xl bg-gradient-to-r from-[#f5f3ff] via-[#ede9fe]/70 to-[#fdf2f8]/50 border border-indigo-100/90 p-6 sm:p-8 overflow-hidden shadow-xs">
         {/* Floating 3D envelope illustration with hearts & paper airplane path */}

@@ -32,21 +32,38 @@ export default async function Settings({
   const isGmailConfigured = gmailConfigured();
 
   return (
-    <div className="max-w-4xl space-y-8 animate-fade-in pb-12">
-      {/* Header */}
-      <div className="pb-6 border-b border-slate-200/80">
-        <div className="flex items-center gap-2">
-          <div className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
-            <SettingsIcon className="w-5 h-5" />
+    <div className="space-y-6 animate-fade-in pb-12 relative w-full">
+      {/* 1. Header with decorative background & paper plane flight path */}
+      <div className="relative rounded-3xl bg-gradient-to-r from-[#f5f3ff] via-[#ede9fe]/60 to-[#fdf2f8]/40 border border-indigo-100/80 p-6 sm:p-8 overflow-hidden shadow-xs">
+        {/* Decorative Dotted Flight Trail & 3D Icon */}
+        <div className="absolute right-12 top-6 pointer-events-none hidden md:block">
+          <svg width="220" height="90" viewBox="0 0 220 90" fill="none">
+            <path
+              d="M 10 70 C 60 70, 90 25, 160 30"
+              stroke="#a5b4fc"
+              strokeWidth="2"
+              strokeDasharray="4 4"
+              fill="none"
+            />
+          </svg>
+          <div className="absolute right-0 top-2 -rotate-12 animate-float">
+            <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-violet-500 flex items-center justify-center text-white shadow-xl shadow-indigo-500/30">
+              <SettingsIcon className="w-7 h-7 fill-white/20 stroke-[2.2]" />
+            </div>
           </div>
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
-              System Settings & Integrations
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-              Manage your email sending providers, security encryption and daily quotas.
-            </p>
+        </div>
+
+        <div className="relative z-10 space-y-2">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-white/80 border border-indigo-200/80 text-indigo-800 shadow-2xs backdrop-blur-sm">
+            <SettingsIcon className="w-3.5 h-3.5 text-indigo-600" />
+            <span>System Configuration</span>
           </div>
+          <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">
+            System Settings & Integrations
+          </h1>
+          <p className="text-xs sm:text-sm text-slate-500 font-medium max-w-xl leading-relaxed">
+            Manage your email sending providers, security encryption and daily quotas.
+          </p>
         </div>
       </div>
 

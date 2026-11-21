@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { getUser } from '@/lib/session';
+import { getUser, requireUser } from '@/lib/session';
 
 export const dynamic = 'force-dynamic';
 
