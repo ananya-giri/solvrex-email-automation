@@ -1,19 +1,30 @@
+
 import { encrypt, decrypt } from './crypto';
 import { GmailMailer, MailError, type Mailer } from './mailer';
 import type { Db } from './db';
-import type { GmailSorterClient, InboundCategory, InboundMessage, SorterActionOptions } from './sorter';
+import type {
+  GmailSorterClient,
+  InboundCategory,
+  InboundMessage,
+  SorterActionOptions,
+} from './sorter';
 
-const env = (k: string) => {
-  const v = process.env[k];
-  if (!v) throw new Error(`${k} is not set`);
-  return v;
+const env = (key: string) => {
+  const value = process.env[key];
+  if (!value) throw new Error(`${key} is not set`);
+  return value;
 };
 
 export const gmailConfigured = () =>
-  !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && process.env.GOOGLE_REDIRECT_URI);
+  !!(
+    process.env.GOOGLE_CLIENT_ID &&
+    process.env.GOOGLE_CLIENT_SECRET &&
+    process.env.GOOGLE_REDIRECT_URI
+  );
 
 export function authUrl(state: string) {
-  const scope = 'openid email https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/gmail.modify';
+  const scope =
+    'openid email https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/gmail.modify';
 
   return (
     'https://accounts.google.com/o/oauth2/v2/auth?' +
@@ -29,39 +40,61 @@ export function authUrl(state: string) {
   );
 }
 
-type Tok = { access_token: string; refresh_token?: string; expires_in: number; id_token?: string };
+type Tok = {
+  access_token: string;
+  refresh_token?: string;
+  expires_in: number;
+  id_token?: string;
+};
 
 async function tokenCall(body: Record<string, string>): Promise<Tok> {
   const res = await fetch('https://oauth2.googleapis.com/token', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
     body: new URLSearchParams({
       client_id: env('GOOGLE_CLIENT_ID'),
       client_secret: env('GOOGLE_CLIENT_SECRET'),
       ...body,
     }),
   });
-  const j = await res.json();
+
+  const json = await res.json();
+
   if (!res.ok) {
     throw new MailError(
-      j.error === 'invalid_grant'
+      json.error === 'invalid_grant'
         ? 'Gmail authorization expired or revoked: reconnect in Settings'
-        : `Google token error: ${j.error ?? res.status}`,
+        : `Google token error: ${json.error ?? res.status}`,
       res.status >= 500
     );
   }
-  return j;
+
+  return json;
 }
 
 export const exchangeCode = (code: string) =>
-  tokenCall({ code, grant_type: 'authorization_code', redirect_uri: env('GOOGLE_REDIRECT_URI') });
+  tokenCall({
+    code,
+    grant_type: 'authorization_code',
+    redirect_uri: env('GOOGLE_REDIRECT_URI'),
+  });
 
-export const refreshAccess = (rt: string) =>
-  tokenCall({ refresh_token: rt, grant_type: 'refresh_token' });
+export const refreshAccess = (refreshToken: string) =>
+  tokenCall({
+    refresh_token: refreshToken,
+    grant_type: 'refresh_token',
+  });
 
-export function emailFromIdToken(t?: string): string {
-  if (!t) throw new Error('Google did not return an id_token');
-  return JSON.parse(Buffer.from(t.split('.')[1], 'base64url').toString()).email;
+export function emailFromIdToken(token?: string): string {
+  if (!token) {
+    throw new Error('Google did not return an id_token');
+  }
+
+  return JSON.parse(
+    Buffer.from(token.split('.')[1], 'base64url').toString()
+  ).email;
 }
 
 export { encrypt };
@@ -76,30 +109,89 @@ export function invalidateUserTokenCache(userId?: string) {
   }
 }
 
-export async function getAccessTokenForUser(db: Db, userId: string): Promise<string> {
-  const hit = cache.get(userId);
-  if (hit && Date.now() < hit.exp - 60_000) return hit.tok;
-  const a = (await db.connectedEmailAccount.findFirst({ where: { userId } })) as {
+/**
+ * Get an access token for one exact connected Gmail account.
+ * Each connected account has its own token cache entry.
+ */
+export async function getAccessTokenForAccount(
+  db: Db,
+  accountId: string
+): Promise<string> {
+  const cacheKey = accountId;
+  const hit = cache.get(cacheKey);
+
+  if (hit && Date.now() < hit.exp - 60_000) {
+    return hit.tok;
+  }
+
+  const account = (await db.connectedEmailAccount.findFirst({
+    where: { id: accountId },
+  })) as {
+    id: string;
+    userId: string;
     encryptedRefreshToken: string;
   } | null;
-  if (!a) throw new MailError('No Gmail account connected', false);
+
+  if (!account) {
+    throw new MailError('Gmail account not found', false);
+  }
+
   try {
-    const r = await refreshAccess(decrypt(a.encryptedRefreshToken));
-    cache.set(userId, { tok: r.access_token, exp: Date.now() + r.expires_in * 1000 });
-    return r.access_token;
-  } catch (err) {
-    cache.delete(userId);
-    throw err;
+    const token = await refreshAccess(
+      decrypt(account.encryptedRefreshToken)
+    );
+
+    cache.set(cacheKey, {
+      tok: token.access_token,
+      exp: Date.now() + token.expires_in * 1000,
+    });
+
+    return token.access_token;
+  } catch (error) {
+    cache.delete(cacheKey);
+    throw error;
   }
 }
 
-export async function gmailMailerFor(db: Db, userId: string): Promise<Mailer> {
-  const a = (await db.connectedEmailAccount.findFirst({ where: { userId } })) as {
+/**
+ * Get the first connected Gmail account belonging to one user.
+ */
+export async function getAccessTokenForUser(
+  db: Db,
+  userId: string
+): Promise<string> {
+  const account = (await db.connectedEmailAccount.findFirst({
+    where: { userId },
+  })) as {
+    id: string;
+  } | null;
+
+  if (!account) {
+    throw new MailError('No Gmail account connected', false);
+  }
+
+  return getAccessTokenForAccount(db, account.id);
+}
+
+export async function gmailMailerFor(
+  db: Db,
+  userId: string
+): Promise<Mailer> {
+  const account = (await db.connectedEmailAccount.findFirst({
+    where: { userId },
+  })) as {
     emailAddress: string;
     encryptedRefreshToken: string;
   } | null;
-  if (!a) throw new MailError('No Gmail account connected', false);
-  return new GmailMailer(a.emailAddress, () => getAccessTokenForUser(db, userId));
+
+  if (!account) {
+    throw new MailError('No Gmail account connected', false);
+  }
+
+  return new GmailMailer(
+    account.emailAddress,
+    () => getAccessTokenForUser(db, userId)
+  );
 }
 
 // ---------------- Gmail Inbound & Sorter API Methods ----------------
@@ -108,12 +200,30 @@ export async function listInboxMessages(
   accessToken: string,
   query: string = 'is:unread'
 ): Promise<{ id: string; threadId: string }[]> {
-  const url = `https://gmail.googleapis.com/gmail/v1/users/me/messages?` + new URLSearchParams({ q: query, maxResults: '25' });
-  const res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } });
+  const url =
+    'https://gmail.googleapis.com/gmail/v1/users/me/messages?' +
+    new URLSearchParams({
+      q: query,
+      maxResults: '25',
+    });
+
+  const res = await fetch(url, {
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+  });
+
   if (!res.ok) {
-    throw new MailError(`Gmail list messages error: ${res.status}`, res.status >= 500);
+    throw new MailError(
+      `Gmail list messages error: ${res.status}`,
+      res.status >= 500
+    );
   }
-  const data = (await res.json()) as { messages?: { id: string; threadId: string }[] };
+
+  const data = (await res.json()) as {
+    messages?: { id: string; threadId: string }[];
+  };
+
   return data.messages ?? [];
 }
 
@@ -123,29 +233,40 @@ function extractBodyFromPayload(payload?: {
   parts?: any[];
 }): string {
   if (!payload) return '';
+
   if (payload.body?.data) {
     try {
-      return Buffer.from(payload.body.data, 'base64url').toString('utf-8');
+      return Buffer.from(
+        payload.body.data,
+        'base64url'
+      ).toString('utf-8');
     } catch {
       return '';
     }
   }
+
   if (payload.parts && Array.isArray(payload.parts)) {
-    // Check for plain text parts first
-    const plain = payload.parts.find((p: any) => p.mimeType === 'text/plain');
+    const plain = payload.parts.find(
+      (part: any) => part.mimeType === 'text/plain'
+    );
+
     if (plain?.body?.data) {
       try {
-        return Buffer.from(plain.body.data, 'base64url').toString('utf-8');
+        return Buffer.from(
+          plain.body.data,
+          'base64url'
+        ).toString('utf-8');
       } catch {
-        // continue
+        // Continue checking other parts.
       }
     }
-    // Otherwise recurse into child parts
+
     for (const part of payload.parts) {
       const child = extractBodyFromPayload(part);
       if (child) return child;
     }
   }
+
   return '';
 }
 
@@ -153,13 +274,23 @@ export async function fetchMessageDetails(
   accessToken: string,
   id: string
 ): Promise<InboundMessage> {
-  const res = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=full`, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
+  const res = await fetch(
+    `https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=full`,
+    {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+    }
+  );
+
   if (!res.ok) {
-    throw new MailError(`Gmail get message ${id} error: ${res.status}`, res.status >= 500);
+    throw new MailError(
+      `Gmail get message ${id} error: ${res.status}`,
+      res.status >= 500
+    );
   }
-  const j = (await res.json()) as {
+
+  const json = (await res.json()) as {
     id: string;
     threadId: string;
     labelIds?: string[];
@@ -171,52 +302,90 @@ export async function fetchMessageDetails(
     };
   };
 
-  const headers = j.payload?.headers ?? [];
-  const subject = headers.find(h => h.name.toLowerCase() === 'subject')?.value ?? '';
-  const from = headers.find(h => h.name.toLowerCase() === 'from')?.value ?? '';
-  const to = headers.find(h => h.name.toLowerCase() === 'to')?.value ?? '';
+  const headers = json.payload?.headers ?? [];
 
-  const body = extractBodyFromPayload(j.payload);
+  const subject =
+    headers.find(
+      header => header.name.toLowerCase() === 'subject'
+    )?.value ?? '';
+
+  const from =
+    headers.find(
+      header => header.name.toLowerCase() === 'from'
+    )?.value ?? '';
+
+  const to =
+    headers.find(
+      header => header.name.toLowerCase() === 'to'
+    )?.value ?? '';
+
+  const body = extractBodyFromPayload(json.payload);
 
   return {
-    id: j.id,
-    threadId: j.threadId,
+    id: json.id,
+    threadId: json.threadId,
     from,
     to,
     subject,
-    snippet: j.snippet ?? '',
+    snippet: json.snippet ?? '',
     body,
-    labelIds: j.labelIds ?? [],
+    labelIds: json.labelIds ?? [],
   };
 }
 
-export async function listGmailLabels(accessToken: string): Promise<{ id: string; name: string }[]> {
-  const res = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/labels', {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
+export async function listGmailLabels(
+  accessToken: string
+): Promise<{ id: string; name: string }[]> {
+  const res = await fetch(
+    'https://gmail.googleapis.com/gmail/v1/users/me/labels',
+    {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+    }
+  );
+
   if (!res.ok) {
-    throw new MailError(`Gmail list labels error: ${res.status}`, res.status >= 500);
+    throw new MailError(
+      `Gmail list labels error: ${res.status}`,
+      res.status >= 500
+    );
   }
-  const j = (await res.json()) as { labels?: { id: string; name: string }[] };
-  return j.labels ?? [];
+
+  const json = (await res.json()) as {
+    labels?: { id: string; name: string }[];
+  };
+
+  return json.labels ?? [];
 }
 
 export async function createGmailLabel(
   accessToken: string,
   name: string
 ): Promise<{ id: string; name: string }> {
-  const res = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/labels', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      name,
-      labelListVisibility: 'labelShow',
-      messageListVisibility: 'show',
-    }),
-  });
+  const res = await fetch(
+    'https://gmail.googleapis.com/gmail/v1/users/me/labels',
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        name,
+        labelListVisibility: 'labelShow',
+        messageListVisibility: 'show',
+      }),
+    }
+  );
+
   if (!res.ok) {
-    throw new MailError(`Gmail create label error: ${res.status}`, res.status >= 500);
+    throw new MailError(
+      `Gmail create label error: ${res.status}`,
+      res.status >= 500
+    );
   }
+
   return res.json();
 }
 
@@ -228,7 +397,10 @@ export async function ensureGmailLabels(
   const map: Record<string, string> = {};
 
   for (const label of labels) {
-    const found = existing.find(l => l.name.toLowerCase() === label.toLowerCase());
+    const found = existing.find(
+      item => item.name.toLowerCase() === label.toLowerCase()
+    );
+
     if (found) {
       map[label] = found.id;
     } else {
@@ -246,40 +418,72 @@ export async function modifyGmailMessage(
   addLabelIds: string[],
   removeLabelIds: string[] = []
 ): Promise<void> {
-  const res = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${messageId}/modify`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ addLabelIds, removeLabelIds }),
-  });
+  const res = await fetch(
+    `https://gmail.googleapis.com/gmail/v1/users/me/messages/${messageId}/modify`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        addLabelIds,
+        removeLabelIds,
+      }),
+    }
+  );
+
   if (!res.ok) {
-    throw new MailError(`Gmail modify message ${messageId} error: ${res.status}`, res.status >= 500);
+    throw new MailError(
+      `Gmail modify message ${messageId} error: ${res.status}`,
+      res.status >= 500
+    );
   }
 }
 
 /**
- * Live Gmail Sorter Client for real inboxes in production.
+ * Live Gmail Sorter Client for real inboxes.
  */
 export class LiveGmailSorterClient implements GmailSorterClient {
-  constructor(private getAccessToken: () => Promise<string>) {}
+  constructor(
+    private getAccessToken: () => Promise<string>
+  ) {}
 
   async listUnreadMessages(): Promise<InboundMessage[]> {
     const token = await this.getAccessToken();
-    const messageSummaries = await listInboxMessages(token, 'is:unread');
+
+    const messageSummaries = await listInboxMessages(
+      token,
+      'is:unread'
+    );
+
     const fullMessages: InboundMessage[] = [];
-    for (const m of messageSummaries.slice(0, 15)) {
+
+    for (const message of messageSummaries.slice(0, 15)) {
       try {
-        const full = await fetchMessageDetails(token, m.id);
+        const full = await fetchMessageDetails(
+          token,
+          message.id
+        );
+
         fullMessages.push(full);
-      } catch (err) {
-        console.error(`Failed to fetch message details for ${m.id}:`, err);
+      } catch (error) {
+        console.error(
+          `Failed to fetch message details for ${message.id}:`,
+          error
+        );
       }
     }
+
     return fullMessages;
   }
 
-  async ensureLabelsExist(labels: InboundCategory[]): Promise<Record<InboundCategory, string>> {
+  async ensureLabelsExist(
+    labels: InboundCategory[]
+  ): Promise<Record<InboundCategory, string>> {
     const token = await this.getAccessToken();
     const map = await ensureGmailLabels(token, labels);
+
     return map as Record<InboundCategory, string>;
   }
 
@@ -290,18 +494,29 @@ export class LiveGmailSorterClient implements GmailSorterClient {
     options?: SorterActionOptions
   ): Promise<void> {
     const token = await this.getAccessToken();
+
     let resolvedLabelId = labelId;
+
     if (!resolvedLabelId) {
       const map = await this.ensureLabelsExist([labelName]);
       resolvedLabelId = map[labelName];
     }
+
     const removeLabelIds: string[] = [];
+
     if (options?.markAsRead) {
       removeLabelIds.push('UNREAD');
     }
+
     if (options?.archive) {
       removeLabelIds.push('INBOX');
     }
-    await modifyGmailMessage(token, messageId, [resolvedLabelId], removeLabelIds);
+
+    await modifyGmailMessage(
+      token,
+      messageId,
+      [resolvedLabelId],
+      removeLabelIds
+    );
   }
 }

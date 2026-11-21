@@ -1,19 +1,22 @@
+
 import { NextResponse } from 'next/server';
 import { requireUser } from '@/lib/session';
 import { prisma } from '@/lib/prisma';
-import { tickInbound, mockSorter } from '@/lib/worker';
-import { sortActivityLog, processInboundMail } from '@/lib/sorter';
+import {
+  getAccessTokenForUser,
+  LiveGmailSorterClient,
+} from '@/lib/gmail';
+import { processInboundMail, sortActivityLog } from '@/lib/sorter';
 
-export async function POST(req: Request) {
+export async function POST() {
   try {
     const user = await requireUser();
-    let results = await tickInbound(prisma, undefined, true);
 
-    // If live Gmail had 0 unread results or was skipped, also process any pending simulator messages
-    if (results.length === 0 && mockSorter.messages.some(m => (m.labelIds ?? []).includes('UNREAD'))) {
-      const simResults = await processInboundMail(mockSorter);
-      results = [...results, ...simResults];
-    }
+    const client = new LiveGmailSorterClient(() =>
+      getAccessTokenForUser(prisma, user.id)
+    );
+
+    const results = await processInboundMail(client);
 
     return NextResponse.json({
       success: true,
@@ -22,27 +25,34 @@ export async function POST(req: Request) {
       history: sortActivityLog.slice(0, 50),
     });
   } catch (error) {
-    console.error('Error running sorter, falling back to simulator store:', error);
-    const simResults = await processInboundMail(mockSorter);
-    return NextResponse.json({
-      success: true,
-      processed: simResults.length,
-      results: simResults,
-      history: sortActivityLog.slice(0, 50),
-    });
+    console.error('Gmail sorter error:', error);
+
+    return NextResponse.json(
+      {
+        success: false,
+        error: error instanceof Error
+          ? error.message
+          : 'Failed to run Gmail sorter',
+      },
+      { status: 500 }
+    );
   }
 }
 
 export async function GET() {
   try {
     await requireUser();
+
     return NextResponse.json({
       success: true,
       history: sortActivityLog.slice(0, 50),
     });
   } catch (error) {
     return NextResponse.json(
-      { success: false, error: (error as Error).message },
+      {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unauthorized',
+      },
       { status: 401 }
     );
   }
