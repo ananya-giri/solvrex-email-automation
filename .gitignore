@@ -8,3 +8,5 @@ dist/
 coverage/
 tsconfig.tsbuildinfo
 README (2).md
+.vercel
+.env*
