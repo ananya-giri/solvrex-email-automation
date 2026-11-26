@@ -59,6 +59,9 @@ model Campaign {
   recipients Recipient[]
   documents  Document[]
   jobs       EmailJob[]
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([status])
 }
 
 model Recipient {
@@ -85,6 +88,8 @@ model Document {
   sha256      String
   storagePath String
   createdAt   DateTime @default(now())
+
+  @@index([campaignId])
 }
 
 model EmailTemplate {
@@ -94,6 +99,8 @@ model EmailTemplate {
   name    String
   subject String
   body    String
+
+  @@index([userId])
 }
 
 model EmailJob {
@@ -118,6 +125,7 @@ model EmailJob {
   logs           EmailLog[]
 
   @@index([campaignId, status, nextAttemptAt])
+  @@index([recipientId])
 }
 
 model EmailLog {
@@ -127,6 +135,8 @@ model EmailLog {
   event     String
   detail    String?
   createdAt DateTime @default(now())
+
+  @@index([jobId, createdAt])
 }
 
 model AutomationLog {
@@ -140,6 +150,9 @@ model AutomationLog {
   createdAt    DateTime @default(now())
 
   @@index([workflowName, createdAt])
+  @@index([createdAt(sort: Desc)])
+  @@index([status, createdAt(sort: Desc)])
+  @@index([action, createdAt])
 }
 
 model AutomationWorkflowState {

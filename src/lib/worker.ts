@@ -245,9 +245,12 @@ export async function tick(
   mailerFor?: (c: Camp) => Promise<Mailer> | Mailer,
   sorterFor?: (userId: string) => GmailSorterClient
 ) {
-  await tickOutbound(db, mailerFor);
-  await tickInbound(db, sorterFor);
-  await tickAutomations();
+  // Run all three ticks in PARALLEL — they are independent of each other
+  await Promise.all([
+    tickOutbound(db, mailerFor),
+    tickInbound(db, sorterFor),
+    tickAutomations(),
+  ]);
 }
 
 /**

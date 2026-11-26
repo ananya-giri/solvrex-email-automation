@@ -45,6 +45,7 @@ export async function GET(
     }
 
     // Fetch only fields required by the status response.
+    // Cap at 500 jobs to prevent unbounded memory/response for large campaigns.
     const [jobs, recipients] = await Promise.all([
       prisma.emailJob.findMany({
         where: {
@@ -53,6 +54,7 @@ export async function GET(
         orderBy: {
           to: 'asc',
         },
+        take: 500,
         select: {
           id: true,
           recipientId: true,
@@ -114,6 +116,14 @@ export async function GET(
       total: jobs.length,
       mode: process.env.MAIL_MODE ?? 'mock',
       jobs: formattedJobs,
+    }, {
+      // Cache terminal campaign responses in CDN/browser — they never change again.
+      // Active campaigns must not be cached so the UI always shows live progress.
+      headers: {
+        'Cache-Control': (campaign.status === 'COMPLETED' || campaign.status === 'CANCELLED')
+          ? 'public, max-age=60, stale-while-revalidate=300'
+          : 'no-store',
+      },
     });
   } catch (error) {
     console.error('[Campaign Status] Error:', error);

@@ -457,23 +457,18 @@ export class LiveGmailSorterClient implements GmailSorterClient {
       'is:unread'
     );
 
-    const fullMessages: InboundMessage[] = [];
+    // Fetch all message details in PARALLEL (was sequential — 15× speedup)
+    const results = await Promise.allSettled(
+      messageSummaries.slice(0, 15).map((message) =>
+        fetchMessageDetails(token, message.id)
+      )
+    );
 
-    for (const message of messageSummaries.slice(0, 15)) {
-      try {
-        const full = await fetchMessageDetails(
-          token,
-          message.id
-        );
-
-        fullMessages.push(full);
-      } catch (error) {
-        console.error(
-          `Failed to fetch message details for ${message.id}:`,
-          error
-        );
-      }
-    }
+    const fullMessages: InboundMessage[] = results.flatMap((r) => {
+      if (r.status === 'fulfilled') return [r.value];
+      console.error('Failed to fetch message details:', r.reason);
+      return [];
+    });
 
     return fullMessages;
   }

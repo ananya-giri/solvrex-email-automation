@@ -91,17 +91,11 @@ export default function AutomationsPage() {
     }
     fetchData();
 
-    // Background Autonomous Polling: Auto-checks all connected accounts every 30 seconds
+    // Background data refresh every 60s — only refreshes UI data, does NOT trigger engine execution.
+    // The automation engine runs server-side via the WORKER process, not from the client UI poll.
     const interval = setInterval(() => {
-      fetch('/api/automations/engine', { method: 'POST' })
-        .then((res) => res.json())
-        .then((data) => {
-          if (data?.totalRepliesSent > 0 || data?.totalForwardsSent > 0) {
-            fetchData();
-          }
-        })
-        .catch(() => {});
-    }, 30000);
+      fetchData();
+    }, 60000);
 
     return () => clearInterval(interval);
   }, []);

@@ -61,9 +61,33 @@ export default function CampaignLive({ id, name }: { id: string; name: string })
 
   useEffect(() => {
     load();
-    const t = setInterval(load, 3000);
-    return () => clearInterval(t);
-  }, [load]);
+
+    // Smart polling: fast when active, stops when campaign reaches a terminal state.
+    // This avoids unnecessary DB hits for completed/cancelled campaigns.
+    const TERMINAL_STATUSES = new Set(['COMPLETED', 'CANCELLED']);
+    let intervalMs = 5000; // 5s default for active campaigns
+    let timerId: ReturnType<typeof setTimeout>;
+
+    const poll = async () => {
+      try {
+        const r = await fetch(`/api/campaigns/${id}/status`);
+        if (r.ok) {
+          const data = await r.json();
+          setD(data);
+          // Stop polling once we reach a terminal state
+          if (TERMINAL_STATUSES.has(data.status)) return;
+          // Slow down if campaign is paused/approved (not actively changing)
+          intervalMs = data.status === 'RUNNING' ? 3000 : 8000;
+        }
+      } catch {
+        // silent retry
+      }
+      timerId = setTimeout(poll, intervalMs);
+    };
+
+    timerId = setTimeout(poll, intervalMs);
+    return () => clearTimeout(timerId);
+  }, [load, id]);
 
   async function act(action: string) {
     const real = d?.mode === 'gmail';
