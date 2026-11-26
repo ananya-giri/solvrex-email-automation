@@ -76,103 +76,66 @@ export default function CampaignsClientView({
   const firstName = rawPrefix.split('.')[0] || 'User';
   const displayName = firstName.charAt(0).toUpperCase() + firstName.slice(1);
 
-  // Default demo items if database has no records yet
-  const defaultItems: CampaignItem[] = [
-    {
-      id: 'demo-1',
-      name: 'Product Newsletter',
-      description: 'Latest updates and features',
-      status: 'COMPLETED',
-      recipients: 9842,
-      sentCount: 9842,
-      openRate: '78.4%',
-      openRateNum: 78.4,
-      createdDate: new Date('2025-11-17T10:24:00'),
-      dateFormatted: 'Nov 17, 2025',
-      timeFormatted: '10:24 AM',
-    },
-    {
-      id: 'demo-2',
-      name: 'Black Friday Offer',
-      description: 'Special discount for you',
-      status: 'RUNNING',
-      recipients: 6210,
-      sentCount: 6210,
-      openRate: '61.3%',
-      openRateNum: 61.3,
-      createdDate: new Date('2025-11-15T16:30:00'),
-      dateFormatted: 'Nov 15, 2025',
-      timeFormatted: '04:30 PM',
-    },
-    {
-      id: 'demo-3',
-      name: 'Welcome Series',
-      description: 'Welcome to Solvrex family!',
-      status: 'SCHEDULED',
-      recipients: 4120,
-      sentCount: 4120,
-      openRate: '47.1%',
-      openRateNum: 47.1,
-      createdDate: new Date('2025-11-14T09:15:00'),
-      dateFormatted: 'Nov 14, 2025',
-      timeFormatted: '09:15 AM',
-    },
-    {
-      id: 'demo-4',
-      name: 'Summer Sale Draft',
-      description: 'Summer special offers',
-      status: 'DRAFT',
-      recipients: 0,
-      sentCount: 0,
-      openRate: '—',
-      openRateNum: 0,
-      createdDate: new Date('2025-11-14T08:20:00'),
-      dateFormatted: 'Nov 14, 2025',
-      timeFormatted: '08:20 AM',
-    },
-    {
-      id: 'demo-5',
-      name: 'Festive Campaign',
-      description: 'Celebrate with Solvrex',
-      status: 'COMPLETED',
-      recipients: 12450,
-      sentCount: 12450,
-      openRate: '72.6%',
-      openRateNum: 72.6,
-      createdDate: new Date('2025-11-10T18:50:00'),
-      dateFormatted: 'Nov 10, 2025',
-      timeFormatted: '06:50 PM',
-    },
-  ];
+  // Show only campaigns that actually exist in the database.
+  const allCampaigns = campaigns;
 
-  // Merge real campaigns or fallback to high-fidelity defaults
-  const allCampaigns = campaigns.length > 0 ? campaigns : defaultItems;
+  const PAGE_SIZE = 10;
 
-  // Filter campaigns
+  // Search and filter campaigns before pagination.
   const filteredCampaigns = useMemo(() => {
-    return allCampaigns.filter((c) => {
+    const query = search.trim().toLowerCase();
+    const now = new Date();
+
+    return allCampaigns.filter((campaign) => {
       const matchSearch =
-        c.name.toLowerCase().includes(search.toLowerCase()) ||
-        (c.description && c.description.toLowerCase().includes(search.toLowerCase()));
+        campaign.name.toLowerCase().includes(query) ||
+        (campaign.description?.toLowerCase().includes(query) ?? false);
 
       let matchStatus = true;
-      if (statusFilter !== 'ALL') {
-        if (statusFilter === 'COMPLETED') matchStatus = c.status === 'COMPLETED';
-        else if (statusFilter === 'RUNNING') matchStatus = c.status === 'RUNNING';
-        else if (statusFilter === 'SCHEDULED')
-          matchStatus = ['APPROVED', 'PAUSED', 'SCHEDULED'].includes(c.status);
-        else if (statusFilter === 'DRAFT') matchStatus = c.status === 'DRAFT';
+      if (statusFilter === 'COMPLETED') {
+        matchStatus = campaign.status === 'COMPLETED';
+      } else if (statusFilter === 'RUNNING') {
+        matchStatus = campaign.status === 'RUNNING';
+      } else if (statusFilter === 'SCHEDULED') {
+        matchStatus = ['APPROVED', 'PAUSED', 'SCHEDULED'].includes(campaign.status);
+      } else if (statusFilter === 'DRAFT') {
+        matchStatus = campaign.status === 'DRAFT';
       }
 
-      return matchSearch && matchStatus;
-    });
-  }, [allCampaigns, search, statusFilter]);
+      const created = new Date(campaign.createdDate);
+      let matchTime = true;
 
-  // Display counts: real stats or default
-  const totalCount = stats.total > 0 ? stats.total : 128;
-  const completedCount = stats.completed > 0 ? stats.completed : 86;
-  const scheduledCount = stats.scheduled > 0 ? stats.scheduled : 24;
-  const draftsCount = stats.drafts > 0 ? stats.drafts : 18;
+      if (timeFilter === '7D') {
+        const cutoff = new Date(now);
+        cutoff.setDate(cutoff.getDate() - 7);
+        matchTime = created >= cutoff && created <= now;
+      } else if (timeFilter === '30D') {
+        const cutoff = new Date(now);
+        cutoff.setDate(cutoff.getDate() - 30);
+        matchTime = created >= cutoff && created <= now;
+      } else if (timeFilter === 'MONTH') {
+        matchTime =
+          created.getMonth() === now.getMonth() &&
+          created.getFullYear() === now.getFullYear();
+      }
+
+      return matchSearch && matchStatus && matchTime;
+    });
+  }, [allCampaigns, search, statusFilter, timeFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredCampaigns.length / PAGE_SIZE));
+  const currentPage = Math.min(activePage, totalPages);
+
+  const paginatedCampaigns = useMemo(() => {
+    const start = (currentPage - 1) * PAGE_SIZE;
+    return filteredCampaigns.slice(start, start + PAGE_SIZE);
+  }, [filteredCampaigns, currentPage]);
+
+  // Always display actual database statistics, including zero.
+  const totalCount = stats.total;
+  const completedCount = stats.completed;
+  const scheduledCount = stats.scheduled;
+  const draftsCount = stats.drafts;
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
@@ -596,7 +559,10 @@ export default function CampaignsClientView({
             type="text"
             placeholder="Search campaigns..."
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setActivePage(1);
+            }}
             className="w-full pl-10 pr-4 py-2 text-xs sm:text-sm bg-[#f8fafc] border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all font-medium text-slate-800 placeholder-slate-400"
           />
         </div>
@@ -607,7 +573,10 @@ export default function CampaignsClientView({
           <div className="relative">
             <select
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
+              onChange={(e) => {
+                setStatusFilter(e.target.value);
+                setActivePage(1);
+              }}
               className="appearance-none py-2 pl-3.5 pr-8 text-xs font-semibold bg-[#f8fafc] border border-slate-200 rounded-xl text-slate-700 cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
             >
               <option value="ALL">All Status</option>
@@ -623,7 +592,10 @@ export default function CampaignsClientView({
           <div className="relative">
             <select
               value={timeFilter}
-              onChange={(e) => setTimeFilter(e.target.value)}
+              onChange={(e) => {
+                setTimeFilter(e.target.value);
+                setActivePage(1);
+              }}
               className="appearance-none py-2 pl-3.5 pr-8 text-xs font-semibold bg-[#f8fafc] border border-slate-200 rounded-xl text-slate-700 cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
             >
               <option value="ALL">All Time</option>
@@ -678,7 +650,7 @@ export default function CampaignsClientView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filteredCampaigns.map((c) => (
+                {paginatedCampaigns.map((c) => (
                   <tr key={c.id} className="hover:bg-slate-50/80 transition-colors group">
                     {/* Campaign Thumbnail & Name */}
                     <td className="py-4 px-6">
@@ -798,7 +770,7 @@ export default function CampaignsClientView({
       ) : (
         /* Grid View Mode */
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {filteredCampaigns.map((c) => (
+          {paginatedCampaigns.map((c) => (
             <div
               key={c.id}
               className="bg-white rounded-2xl border border-slate-200/80 shadow-xs hover:shadow-lg transition-all p-5 flex flex-col justify-between space-y-4"
@@ -866,36 +838,33 @@ export default function CampaignsClientView({
       {/* 5. Pagination Footer */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pt-2 text-xs text-slate-500">
         <div>
-          Showing 1–{filteredCampaigns.length} of {totalCount} campaigns
+          {filteredCampaigns.length === 0
+            ? 'No campaigns found'
+            : `Showing ${(currentPage - 1) * PAGE_SIZE + 1}–${Math.min(
+                currentPage * PAGE_SIZE,
+                filteredCampaigns.length
+              )} of ${filteredCampaigns.length} campaigns`}
         </div>
 
-        {/* Pagination Pills */}
-        <div className="flex items-center gap-1 self-center sm:self-auto">
-          {[1, 2, 3].map((page) => (
-            <button
-              key={page}
-              onClick={() => setActivePage(page)}
-              className={`w-7 h-7 rounded-lg text-xs font-bold transition-all ${
-                activePage === page
-                  ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-xs'
-                  : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-              }`}
-            >
-              {page}
-            </button>
-          ))}
-          <span className="px-1 text-slate-400 font-bold">...</span>
+        <div className="flex items-center gap-2 self-center sm:self-auto">
           <button
-            onClick={() => setActivePage(26)}
-            className="w-7 h-7 rounded-lg text-xs font-bold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 transition-all"
+            onClick={() => setActivePage((page) => Math.max(1, page - 1))}
+            disabled={currentPage === 1}
+            className="px-3 h-8 rounded-lg border border-slate-200 bg-white font-semibold disabled:opacity-40 disabled:cursor-not-allowed"
           >
-            26
+            Previous
           </button>
+
+          <span className="font-semibold">
+            Page {currentPage} of {totalPages}
+          </span>
+
           <button
-            onClick={() => setActivePage((p) => Math.min(26, p + 1))}
-            className="px-2.5 h-7 rounded-lg text-xs font-bold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 transition-all flex items-center gap-1 ml-1"
+            onClick={() => setActivePage((page) => Math.min(totalPages, page + 1))}
+            disabled={currentPage >= totalPages}
+            className="px-3 h-8 rounded-lg border border-slate-200 bg-white font-semibold disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1"
           >
-            <span>Next</span>
+            Next
             <ArrowRight className="w-3 h-3" />
           </button>
         </div>
