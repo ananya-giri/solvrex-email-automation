@@ -401,11 +401,39 @@ export async function runCentralAutomationsEngine(): Promise<CentralEngineSummar
           await markMessageRead(accessToken, msg.id);
           processedMessageIds.add(msg.id);
         } catch (msgErr: any) {
-          accountResult.errors.push(`Msg ${m.id} error: ${msgErr.message}`);
+          const errMsg = `Msg ${m.id} error: ${msgErr.message}`;
+          accountResult.errors.push(errMsg);
+
+          await prisma.automationLog.create({
+            data: {
+              id: generateId(),
+              workflowName: 'Central Automations Engine',
+              action: 'error',
+              sender: acct.emailAddress,
+              subject: `[Message Error] ${m.id}`,
+              detail: errMsg,
+              status: 'ERROR',
+              userId: acct.userId,
+            } as any,
+          }).catch(() => {});
         }
       }
     } catch (acctErr: any) {
-      accountResult.errors.push(acctErr.message || 'Unknown account error');
+      const errMsg = acctErr.message || 'Unknown account error';
+      accountResult.errors.push(errMsg);
+
+      await prisma.automationLog.create({
+        data: {
+          id: generateId(),
+          workflowName: 'Central Automations Engine',
+          action: 'error',
+          sender: acct.emailAddress,
+          subject: '[Account Error] Google OAuth issue',
+          detail: errMsg,
+          status: 'ERROR',
+          userId: acct.userId,
+        } as any,
+      }).catch(() => {});
     }
 
     summary.results.push(accountResult);
@@ -519,6 +547,18 @@ export async function tickLeadFollowups(): Promise<void> {
       console.log(`[Lead Follow-Up] Reminder sent for lead "${lead.subject}" (${lead.sender})`);
     } catch (err: any) {
       console.error(`[Lead Follow-Up] Failed for lead ${lead.id}:`, err.message);
+      await prisma.automationLog.create({
+        data: {
+          id: generateId(),
+          workflowName: '4. Lead Follow-Up Automation',
+          action: 'lead',
+          sender: lead.sender,
+          subject: `[Failed Reminder] ${lead.subject}`,
+          detail: err.message || 'Failed to send follow-up reminder',
+          status: 'ERROR',
+          userId: lead.userId,
+        } as any,
+      }).catch(() => {});
     }
   }
 }

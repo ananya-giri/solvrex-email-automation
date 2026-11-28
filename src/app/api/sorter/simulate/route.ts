@@ -1,12 +1,16 @@
 import { NextResponse } from 'next/server';
-import { requireUser } from '@/lib/session';
+import { getUser } from '@/lib/session';
 import { classifyMessage, processInboundMail, sortActivityLog } from '@/lib/sorter';
 import { mockSorter } from '@/lib/worker';
 import { randomUUID } from 'crypto';
 
 export async function POST(req: Request) {
   try {
-    await requireUser();
+    const user = await getUser();
+    if (!user) {
+      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    }
+
     const body = await req.json();
     const { subject = '', content = '', pushToInbox = false, from = 'sender@example.com' } = body;
 

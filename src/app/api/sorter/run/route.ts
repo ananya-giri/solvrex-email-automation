@@ -1,6 +1,6 @@
 
 import { NextResponse } from 'next/server';
-import { requireUser } from '@/lib/session';
+import { getUser } from '@/lib/session';
 import { prisma } from '@/lib/prisma';
 import {
   getAccessTokenForUser,
@@ -10,7 +10,10 @@ import { processInboundMail, sortActivityLog } from '@/lib/sorter';
 
 export async function POST() {
   try {
-    const user = await requireUser();
+    const user = await getUser();
+    if (!user) {
+      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    }
 
     const client = new LiveGmailSorterClient(() =>
       getAccessTokenForUser(prisma, user.id)
@@ -41,7 +44,10 @@ export async function POST() {
 
 export async function GET() {
   try {
-    await requireUser();
+    const user = await getUser();
+    if (!user) {
+      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    }
 
     return NextResponse.json({
       success: true,

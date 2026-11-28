@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { requireUser } from '@/lib/session';
+import { getUser } from '@/lib/session';
 import { prisma } from '@/lib/prisma';
 import { WORKFLOW_LABELS } from '@/lib/sorter';
 import { getAccessTokenForUser, ensureGmailLabels } from '@/lib/gmail';
@@ -7,7 +7,11 @@ import { mockSorter } from '@/lib/worker';
 
 export async function POST() {
   try {
-    const user = await requireUser();
+    const user = await getUser();
+    if (!user) {
+      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    }
+
     const isGmail = process.env.MAIL_MODE === 'gmail';
 
     if (isGmail) {

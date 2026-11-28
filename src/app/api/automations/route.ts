@@ -2,7 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { getUser, requireUser } from '@/lib/session';
+import { getUser } from '@/lib/session';
 
 export const dynamic = 'force-dynamic';
 
@@ -161,7 +161,10 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
-    await requireUser();
+    const user = await getUser();
+    if (!user) {
+      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    }
 
     const body = await req.json();
     const { key, action } = body;
