@@ -24,6 +24,7 @@ type Camp = {
   id: string;
   userId: string;
   approvedAt: Date | null;
+  status: string;
 };
 
 const mockMailer = new MockMailer();
