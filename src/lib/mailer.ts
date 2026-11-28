@@ -83,20 +83,31 @@ export class GmailMailer implements Mailer {
   async send(m: OutMail) {
     const raw = Buffer.from(buildMime(m, this.from)).toString('base64url');
 
-    const res = await fetch(
-      'https://gmail.googleapis.com/gmail/v1/users/me/messages/send',
-      {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${await this.getAccessToken()}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ raw }),
-        // A hung Gmail call used to stall the whole worker tick forever
-        // (no timeout anywhere in the send path). Fail fast instead.
-        signal: AbortSignal.timeout(20_000),
-      }
-    );
+    // A hung Gmail call used to stall the whole worker tick forever
+    // (no timeout anywhere in the send path). Fail fast instead.
+    // AbortSignal.timeout is not in this project's TS lib; use a plain
+    // AbortController so the build cannot fail on that API.
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20_000);
+
+    let res: Response;
+
+    try {
+      res = await fetch(
+        'https://gmail.googleapis.com/gmail/v1/users/me/messages/send',
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${await this.getAccessToken()}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ raw }),
+          signal: controller.signal,
+        }
+      );
+    } finally {
+      clearTimeout(timer);
+    }
 
     if (!res.ok) {
       const detail = (await res.text()).slice(0, 500);

@@ -48,32 +48,41 @@ type Tok = {
 };
 
 async function tokenCall(body: Record<string, string>): Promise<Tok> {
-  const res = await fetch('https://oauth2.googleapis.com/token', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/x-www-form-urlencoded',
-    },
-    body: new URLSearchParams({
-      client_id: env('GOOGLE_CLIENT_ID'),
-      client_secret: env('GOOGLE_CLIENT_SECRET'),
-      ...body,
-    }),
-    // Token refresh had no timeout either; a hung Google call stalled dispatch.
-    signal: AbortSignal.timeout(15_000),
-  });
+  // AbortSignal.timeout is not in this project's TS lib; use a plain
+  // AbortController so the build cannot fail on that API.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15_000);
 
-  const json = await res.json();
+  try {
+    const res = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: new URLSearchParams({
+        client_id: env('GOOGLE_CLIENT_ID'),
+        client_secret: env('GOOGLE_CLIENT_SECRET'),
+        ...body,
+      }),
+      // Token refresh had no timeout; a hung Google call stalled dispatch.
+      signal: controller.signal,
+    });
 
-  if (!res.ok) {
-    throw new MailError(
-      json.error === 'invalid_grant'
-        ? 'Gmail authorization expired or revoked: reconnect in Settings'
-        : `Google token error: ${json.error ?? res.status}`,
-      res.status >= 500
-    );
+    const json = await res.json();
+
+    if (!res.ok) {
+      throw new MailError(
+        json.error === 'invalid_grant'
+          ? 'Gmail authorization expired or revoked: reconnect in Settings'
+          : `Google token error: ${json.error ?? res.status}`,
+        res.status >= 500
+      );
+    }
+
+    return json;
+  } finally {
+    clearTimeout(timer);
   }
-
-  return json;
 }
 
 export const exchangeCode = (code: string) =>
