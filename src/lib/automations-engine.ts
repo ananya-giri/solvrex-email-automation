@@ -27,6 +27,30 @@ export interface CentralEngineSummary {
 // Memory cache of processed message IDs to avoid double-replies within instance lifetime
 const processedMessageIds = new Set<string>();
 
+// Lead keyword detection (Workflow 4 — matches PDF Section 7)
+const LEAD_KEYWORDS = [
+  'enquiry', 'inquiry', 'pricing', 'price', 'quote', 'interested',
+  'services', 'proposal', 'partnership', 'demo', 'consultation', 'sales',
+];
+
+function isLeadEmail(subject: string, body: string): boolean {
+  const combined = `${subject} ${body}`.toLowerCase();
+  return LEAD_KEYWORDS.some(kw => combined.includes(kw));
+}
+
+/**
+ * Template D — Follow-up reminder sent to self after configured gap (default 2 days).
+ * PDF Section 8, Template D.
+ */
+function buildReminderBody(leadSender: string, leadSubject: string): string {
+  return (
+    `Reminder: this enquiry has had no follow-up action inside the set gap.\n\n` +
+    `Lead email: ${leadSender}\n` +
+    `Subject: ${leadSubject}\n\n` +
+    `Open the Leads label in Gmail to handle it.`
+  );
+}
+
 /**
  * Builds a valid RFC 2822 MIME message string encoded in base64url.
  */
@@ -229,7 +253,7 @@ export async function runCentralAutomationsEngine(): Promise<CentralEngineSummar
             accountResult.repliesSent++;
             summary.totalRepliesSent++;
 
-            // Log to AutomationLog
+            // Log to AutomationLog (with userId for per-user scoping)
             await prisma.automationLog.create({
               data: {
                 id: generateId(),
@@ -239,7 +263,8 @@ export async function runCentralAutomationsEngine(): Promise<CentralEngineSummar
                 subject: subject,
                 detail: `Autonomous reply sent from ${acct.emailAddress}`,
                 status: 'SUCCESS',
-              },
+                userId: acct.userId,
+              } as any,
             }).catch(() => {});
 
             // Update Workflow State
@@ -258,6 +283,55 @@ export async function runCentralAutomationsEngine(): Promise<CentralEngineSummar
                 totalRuns: { increment: 1 },
               },
             }).catch(() => {});
+
+            // ==========================================
+            // WORKFLOW 4: Lead Follow-Up — record lead
+            // ==========================================
+            // If this is a lead email, track it for a follow-up reminder (PDF Section 7)
+            if (isLeadEmail(subject, body)) {
+              await (prisma as any).leadFollowUp.create({
+                data: {
+                  id: generateId(),
+                  userId: acct.userId,
+                  emailAddress: acct.emailAddress,
+                  sender: from,
+                  subject: subject,
+                  threadId: msg.threadId || null,
+                  followUpGapMs: Number(process.env.LEAD_FOLLOWUP_GAP_MS ?? 172800000),
+                  status: 'PENDING',
+                },
+              }).catch(() => {});
+
+              // Log the lead acknowledgement
+              await prisma.automationLog.create({
+                data: {
+                  id: generateId(),
+                  workflowName: '4. Lead Follow-Up Automation',
+                  action: 'lead',
+                  sender: from,
+                  subject: subject,
+                  detail: `Lead acknowledged from ${acct.emailAddress}; follow-up reminder queued`,
+                  status: 'SUCCESS',
+                  userId: acct.userId,
+                } as any,
+              }).catch(() => {});
+
+              await prisma.automationWorkflowState.upsert({
+                where: { key: 'lead-followup' },
+                create: {
+                  id: generateId(),
+                  key: 'lead-followup',
+                  name: '4. Lead Follow-Up Automation',
+                  status: 'ACTIVE',
+                  lastRunAt: new Date(),
+                  totalRuns: 1,
+                },
+                update: {
+                  lastRunAt: new Date(),
+                  totalRuns: { increment: 1 },
+                },
+              }).catch(() => {});
+            }
           }
 
           // ==========================================
@@ -301,7 +375,8 @@ export async function runCentralAutomationsEngine(): Promise<CentralEngineSummar
                 subject: subject,
                 detail: `Urgent email forwarded by ${acct.emailAddress} to ${teamEmail}`,
                 status: 'SUCCESS',
-              },
+                userId: acct.userId,
+              } as any,
             }).catch(() => {});
 
             // Update Workflow State
@@ -337,4 +412,113 @@ export async function runCentralAutomationsEngine(): Promise<CentralEngineSummar
   }
 
   return summary;
+}
+
+/**
+ * Workflow 4 — Tick: scan for overdue lead follow-ups and send Template D reminders.
+ * PDF Section 7: "a follow-up nudge to you if nobody has replied — so no enquiry sits unanswered."
+ *
+ * Runs on every worker tick (throttled: only acts when leads are overdue).
+ * Configurable gap: LEAD_FOLLOWUP_GAP_MS env var (default: 172800000 = 2 days).
+ */
+export async function tickLeadFollowups(): Promise<void> {
+  const followUpGapMs = Number(process.env.LEAD_FOLLOWUP_GAP_MS ?? 172800000);
+  const cutoff = new Date(Date.now() - followUpGapMs);
+
+  let overdue: Array<{
+    id: string;
+    userId: string;
+    emailAddress: string;
+    sender: string;
+    subject: string;
+  }> = [];
+
+  try {
+    overdue = await (prisma as any).leadFollowUp.findMany({
+      where: {
+        status: 'PENDING',
+        acknowledgedAt: { lte: cutoff },
+        reminderSentAt: null,
+      },
+      take: 10,
+      select: {
+        id: true,
+        userId: true,
+        emailAddress: true,
+        sender: true,
+        subject: true,
+      },
+    });
+  } catch {
+    // LeadFollowUp table may not exist yet (migration pending) — skip silently
+    return;
+  }
+
+  if (overdue.length === 0) return;
+
+  const isMock = process.env.MAIL_MODE === 'mock';
+
+  for (const lead of overdue) {
+    try {
+      if (!isMock) {
+        const accessToken = await getAccessTokenForUser(prisma, lead.userId);
+
+        // Template D — Follow-up reminder to self (PDF Section 8)
+        const reminderSubject = `Follow up: lead enquiry - ${lead.subject}`;
+        const reminderBody = buildReminderBody(lead.sender, lead.subject);
+
+        await sendGmailMessage(
+          accessToken,
+          lead.emailAddress,
+          lead.emailAddress, // to self
+          reminderSubject,
+          reminderBody
+        );
+      }
+
+      // Mark as REMINDED
+      await (prisma as any).leadFollowUp.update({
+        where: { id: lead.id },
+        data: {
+          reminderSentAt: new Date(),
+          status: 'REMINDED',
+        },
+      });
+
+      // Log it
+      await prisma.automationLog.create({
+        data: {
+          id: generateId(),
+          workflowName: '4. Lead Follow-Up Automation',
+          action: 'lead',
+          sender: lead.sender,
+          subject: `[Reminder] ${lead.subject}`,
+          detail: `Follow-up reminder sent to ${lead.emailAddress}`,
+          status: 'SUCCESS',
+          userId: lead.userId,
+        } as any,
+      }).catch(() => {});
+
+      // Update workflow state
+      await prisma.automationWorkflowState.upsert({
+        where: { key: 'lead-followup' },
+        create: {
+          id: generateId(),
+          key: 'lead-followup',
+          name: '4. Lead Follow-Up Automation',
+          status: 'ACTIVE',
+          lastRunAt: new Date(),
+          totalRuns: 1,
+        },
+        update: {
+          lastRunAt: new Date(),
+          totalRuns: { increment: 1 },
+        },
+      }).catch(() => {});
+
+      console.log(`[Lead Follow-Up] Reminder sent for lead "${lead.subject}" (${lead.sender})`);
+    } catch (err: any) {
+      console.error(`[Lead Follow-Up] Failed for lead ${lead.id}:`, err.message);
+    }
+  }
 }

@@ -18,7 +18,7 @@ import {
   type GmailSorterClient,
   type SortResult,
 } from './sorter';
-import { runCentralAutomationsEngine } from './automations-engine';
+import { runCentralAutomationsEngine, tickLeadFollowups } from './automations-engine';
 
 type Camp = {
   id: string;
@@ -250,6 +250,7 @@ export async function tick(
     tickOutbound(db, mailerFor),
     tickInbound(db, sorterFor),
     tickAutomations(),
+    tickLeadFollowups(),
   ]);
 }
 

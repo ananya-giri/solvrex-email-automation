@@ -27,22 +27,26 @@ export async function GET() {
       await Promise.all([
         prisma.$queryRawUnsafe(
           `SELECT
-            COUNT(*) FILTER (WHERE "action" = 'replied' AND "createdAt" >= $1)::int AS "repliedToday",
-            COUNT(*) FILTER (WHERE "action" = 'replied')::int AS "repliedThisWeek",
-            COUNT(*) FILTER (WHERE "action" = 'labelled' AND "createdAt" >= $1)::int AS "labelledToday",
-            COUNT(*) FILTER (WHERE "action" = 'labelled')::int AS "labelledThisWeek",
-            COUNT(*) FILTER (WHERE "action" = 'forwarded' AND "createdAt" >= $1)::int AS "forwardedToday",
-            COUNT(*) FILTER (WHERE "action" = 'forwarded')::int AS "forwardedThisWeek",
-            COUNT(*) FILTER (WHERE "action" = 'lead' AND "createdAt" >= $1)::int AS "leadsToday",
-            COUNT(*) FILTER (WHERE "action" = 'lead')::int AS "leadsThisWeek",
-            COUNT(*) FILTER (WHERE "status" = 'ERROR' AND "createdAt" >= $1)::int AS "failedToday"
+            COUNT(*) FILTER (WHERE "action" = 'replied' AND "createdAt" >= $1 AND ("userId" IS NULL OR "userId" = $3))::int AS "repliedToday",
+            COUNT(*) FILTER (WHERE "action" = 'replied' AND ("userId" IS NULL OR "userId" = $3))::int AS "repliedThisWeek",
+            COUNT(*) FILTER (WHERE "action" = 'labelled' AND "createdAt" >= $1 AND ("userId" IS NULL OR "userId" = $3))::int AS "labelledToday",
+            COUNT(*) FILTER (WHERE "action" = 'labelled' AND ("userId" IS NULL OR "userId" = $3))::int AS "labelledThisWeek",
+            COUNT(*) FILTER (WHERE "action" = 'forwarded' AND "createdAt" >= $1 AND ("userId" IS NULL OR "userId" = $3))::int AS "forwardedToday",
+            COUNT(*) FILTER (WHERE "action" = 'forwarded' AND ("userId" IS NULL OR "userId" = $3))::int AS "forwardedThisWeek",
+            COUNT(*) FILTER (WHERE "action" = 'lead' AND "createdAt" >= $1 AND ("userId" IS NULL OR "userId" = $3))::int AS "leadsToday",
+            COUNT(*) FILTER (WHERE "action" = 'lead' AND ("userId" IS NULL OR "userId" = $3))::int AS "leadsThisWeek",
+            COUNT(*) FILTER (WHERE "status" = 'ERROR' AND "createdAt" >= $1 AND ("userId" IS NULL OR "userId" = $3))::int AS "failedToday"
           FROM "AutomationLog"
-          WHERE "createdAt" >= $2`,
+          WHERE "createdAt" >= $2 AND ("userId" IS NULL OR "userId" = $3)`,
           startOfToday,
-          startOfWeek
+          startOfWeek,
+          user.id
         ),
 
         (prisma as any).automationLog.findMany({
+          where: {
+            OR: [{ userId: user.id }, { userId: null }],
+          },
           orderBy: { createdAt: 'desc' },
           take: 20,
           select: {
@@ -58,7 +62,10 @@ export async function GET() {
         }),
 
         (prisma as any).automationLog.findMany({
-          where: { status: 'ERROR' },
+          where: {
+            status: 'ERROR',
+            OR: [{ userId: user.id }, { userId: null }],
+          },
           orderBy: { createdAt: 'desc' },
           take: 10,
           select: {

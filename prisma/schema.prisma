@@ -147,12 +147,32 @@ model AutomationLog {
   subject      String?
   detail       String?
   status       String   @default("SUCCESS")
+  userId       String?
   createdAt    DateTime @default(now())
 
   @@index([workflowName, createdAt])
   @@index([createdAt(sort: Desc)])
   @@index([status, createdAt(sort: Desc)])
   @@index([action, createdAt])
+  @@index([userId, createdAt(sort: Desc)])
+}
+
+model LeadFollowUp {
+  id             String    @id @default(cuid())
+  userId         String
+  emailAddress   String
+  sender         String
+  subject        String
+  threadId       String?
+  acknowledgedAt DateTime  @default(now())
+  reminderSentAt DateTime?
+  followUpGapMs  Int       @default(172800000)
+  status         String    @default("PENDING")
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([status, acknowledgedAt])
+  @@index([userId, createdAt(sort: Desc)])
 }
 
 model AutomationWorkflowState {
