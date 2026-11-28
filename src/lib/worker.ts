@@ -79,6 +79,16 @@ export const mockSorter = new MockGmailSorterClient([
 /**
  * One pass over RUNNING campaigns.
  * Each campaign uses its owner's Gmail account.
+ *
+ * NOTE on latency: this only runs when the background worker is alive.
+ * On Vercel, `runWorker` is a `setInterval` in `instrumentation.ts` —
+ * serverless instances freeze / scale to zero, so the interval does NOT
+ * run reliably. That is why "Send All" used to leave jobs QUEUED for
+ * minutes with no error: the click only flipped APPROVED -> RUNNING and
+ * then waited for a tick that might never come. The control route now
+ * also calls `tickOutboundForCampaign` immediately (below), and
+ * `/api/worker/tick` exists so a cron / monitor can trigger this
+ * independently of the in-process interval.
  */
 export async function tickOutbound(
   db: Db,
@@ -94,31 +104,116 @@ export async function tickOutbound(
   })) as Camp[];
 
   for (const campaign of running) {
-    if (process.env.MAIL_MODE === 'gmail' && !campaign.approvedAt) {
-      continue;
-    }
-
-    try {
-      const mailer = new ThrottledMailer(
-        await mailerFor(campaign),
-        Number(process.env.SEND_INTERVAL_MS ?? 250)
-      );
-
-      await processCampaign(store, mailer, campaign.id);
-
-      if ((await store.pending(campaign.id)) === 0) {
-        await db.campaign.update({
-          where: { id: campaign.id },
-          data: { status: 'COMPLETED' },
-        });
-      }
-    } catch (error) {
-      console.error(
-        `Campaign ${campaign.id} skipped this tick:`,
-        (error as Error).message
-      );
-    }
+    await processOneCampaign(db, store, campaign, mailerFor);
   }
+}
+
+/**
+ * Send due jobs for ONE campaign, bounded by `deadlineMs` when given.
+ * Returns `{ error }` instead of throwing when the mailer cannot even be
+ * built (e.g. no Gmail account for this user): the failure is then
+ * written onto the QUEUED jobs so the UI Diagnostics column shows it,
+ * instead of the jobs sitting at Attempts 0 with no explanation.
+ */
+export async function processOneCampaign(
+  db: Db,
+  store: PrismaStore,
+  campaign: Camp,
+  mailerFor: (c: Camp) => Promise<Mailer> | Mailer,
+  deadlineMs?: number
+): Promise<{ error?: string; deadlineReached?: boolean }> {
+  if (process.env.MAIL_MODE === 'gmail' && !campaign.approvedAt) {
+    return {};
+  }
+
+  try {
+    const mailer = new ThrottledMailer(
+      await mailerFor(campaign),
+      Number(process.env.SEND_INTERVAL_MS ?? 250)
+    );
+
+    const result = await processCampaign(store, mailer, campaign.id, 3, 60_000, Date.now, {
+      deadlineMs,
+    });
+
+    if ((await store.pending(campaign.id)) === 0) {
+      await db.campaign.update({
+        where: { id: campaign.id },
+        data: { status: 'COMPLETED' },
+      });
+    }
+
+    return { deadlineReached: (result as { deadlineReached?: boolean }).deadlineReached };
+  } catch (error) {
+    const message = (error as Error).message ?? String(error);
+
+    console.error(`Campaign ${campaign.id} skipped this tick:`, message);
+
+    // Surface the failure on the jobs themselves. Previously this error
+    // only went to the server console, so the campaign page showed
+    // QUEUED / Attempts 0 / Diagnostics "—" forever.
+    try {
+      if (store.markQueuedError) {
+        await store.markQueuedError(
+          campaign.id,
+          message.slice(0, 500),
+          Date.now() + 60_000
+        );
+      }
+    } catch {
+      // Recording the error must never mask the original failure.
+    }
+
+    return { error: message };
+  }
+}
+
+/**
+ * Immediate dispatch for one campaign, used by the control route right
+ * after "Send All" flips a campaign to RUNNING. Bounded to ~20s so the
+ * HTTP request returns promptly on large campaigns; the worker / tick
+ * endpoint picks up whatever is left.
+ */
+export async function tickOutboundForCampaign(
+  db: Db,
+  campaignId: string,
+  deadlineMs = 20_000,
+  mailerFor?: (c: Camp) => Promise<Mailer> | Mailer
+): Promise<{ status: string; error?: string; deadlineReached?: boolean }> {
+  const campaign = (await db.campaign.findUnique({
+    where: { id: campaignId },
+  })) as Camp | null;
+
+  if (!campaign) {
+    throw new Error('Campaign not found');
+  }
+
+  if (campaign.status !== 'RUNNING') {
+    return { status: campaign.status };
+  }
+
+  const store = new PrismaStore(db);
+  const result = await processOneCampaign(
+    db,
+    store,
+    campaign,
+    mailerFor ??
+      (c =>
+        process.env.MAIL_MODE === 'gmail'
+          ? gmailMailerFor(db, c.userId)
+          : mockMailer),
+    deadlineMs
+  );
+
+  const current = (await db.campaign.findUnique({
+    where: { id: campaignId },
+  })) as { status: string } | null;
+
+  return {
+    status: current?.status ?? campaign.status,
+    error: result.error,
+    deadlineReached: result.deadlineReached,
+  };
 }
 
 // Inbound polling throttle

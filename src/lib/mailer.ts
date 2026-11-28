@@ -92,6 +92,9 @@ export class GmailMailer implements Mailer {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({ raw }),
+        // A hung Gmail call used to stall the whole worker tick forever
+        // (no timeout anywhere in the send path). Fail fast instead.
+        signal: AbortSignal.timeout(20_000),
       }
     );
 

@@ -58,6 +58,8 @@ async function tokenCall(body: Record<string, string>): Promise<Tok> {
       client_secret: env('GOOGLE_CLIENT_SECRET'),
       ...body,
     }),
+    // Token refresh had no timeout either; a hung Google call stalled dispatch.
+    signal: AbortSignal.timeout(15_000),
   });
 
   const json = await res.json();

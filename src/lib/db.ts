@@ -144,6 +144,22 @@ export class PrismaStore implements Store {
     );
   }
 
+  async markQueuedError(
+    campaignId: string,
+    error: string,
+    nextAttemptAt?: number
+  ) {
+    await this.db.emailJob.updateMany({
+      where: { campaignId, status: 'QUEUED' },
+      data: {
+        error,
+        ...(nextAttemptAt !== undefined
+          ? { nextAttemptAt: new Date(nextAttemptAt) }
+          : {}),
+      },
+    });
+  }
+
   pending(campaignId: string) {
     return this.db.emailJob.count({
       where: {

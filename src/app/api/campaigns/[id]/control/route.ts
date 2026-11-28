@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getUser } from '@/lib/session';
 import { control, type Action } from '@/lib/service';
+import { tickOutboundForCampaign } from '@/lib/worker';
 
 type RouteContext = {
   params: {
@@ -69,7 +70,38 @@ export async function POST(
       action as Action
     );
 
-    return NextResponse.json({ status });
+    // Latency fix: "Send All" used to only flip APPROVED -> RUNNING and
+    // then wait for the background worker — a `setInterval` that does not
+    // run reliably on Vercel serverless, so jobs sat QUEUED for minutes
+    // with no error. Dispatch immediately, bounded to ~20s, so a small
+    // campaign is actually sent before this response returns; the worker
+    // / `/api/worker/tick` picks up whatever is left on big campaigns.
+    // A dispatch failure here does NOT fail the control call (the
+    // campaign is RUNNING and retryable) — it is returned as
+    // `dispatchError` and written onto the jobs, so the UI shows it.
+    let dispatchError: string | undefined;
+
+    if (
+      (action === 'start' || action === 'retry' || action === 'resume') &&
+      status === 'RUNNING'
+    ) {
+      try {
+        const result = await tickOutboundForCampaign(prisma, campaign.id);
+
+        if (result.error) {
+          dispatchError = result.error;
+        }
+      } catch (error) {
+        dispatchError =
+          error instanceof Error ? error.message : 'Dispatch failed to start';
+        console.error('[Campaign Control] Immediate dispatch failed:', dispatchError);
+      }
+    }
+
+    return NextResponse.json({
+      status,
+      ...(dispatchError ? { dispatchError } : {}),
+    });
   } catch (error) {
     console.error('[Campaign Control] Error:', error);
 

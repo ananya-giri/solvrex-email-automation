@@ -46,7 +46,7 @@ export async function GET(
 
     // Fetch only fields required by the status response.
     // Cap at 500 jobs to prevent unbounded memory/response for large campaigns.
-    const [jobs, recipients] = await Promise.all([
+    const [jobs, recipients, gmailAccount] = await Promise.all([
       prisma.emailJob.findMany({
         where: {
           campaignId: campaign.id,
@@ -74,6 +74,15 @@ export async function GET(
           id: true,
           name: true,
         },
+      }),
+
+      // The campaign page used to claim a "connected Google Workspace
+      // account" whenever MAIL_MODE=gmail, even when no Gmail account
+      // was connected for this campaign's owner — which is exactly when
+      // sending silently does nothing. Report the real state.
+      prisma.connectedEmailAccount.findFirst({
+        where: { userId: campaign.userId },
+        select: { id: true },
       }),
     ]);
 
@@ -115,6 +124,7 @@ export async function GET(
       counts,
       total: jobs.length,
       mode: process.env.MAIL_MODE ?? 'mock',
+      gmailConnected: !!gmailAccount,
       jobs: formattedJobs,
     }, {
       // Cache terminal campaign responses in CDN/browser — they never change again.

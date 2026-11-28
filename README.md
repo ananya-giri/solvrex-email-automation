@@ -60,7 +60,47 @@ Solvrex lets an HR user compose one common email subject/body, upload a recipien
 - On the campaign page, **Send All Emails** starts delivery. It sends one message per recipient with that recipient's matched document only. Start with a test sheet containing only your own address.
 - Keep recipient consent and opt-outs in mind. Do not send unsolicited bulk email. Gmail quotas and Google OAuth verification/testing restrictions still apply.
 
-## Tests and checks
+## Sending latency — why "Send All" used to do nothing for minutes
+
+Root cause (fixed 2026-11-28): clicking **Send All Emails** only flipped a
+campaign from `APPROVED` to `RUNNING`. The actual sending was done by a
+background worker — a `setInterval` started in `src/instrumentation.ts`.
+On Vercel, serverless instances freeze / scale to zero, so that interval
+does not run reliably. A `RUNNING` campaign could therefore sit `QUEUED`
+with Attempts 0 and Diagnostics "—" for minutes, and when the mailer
+could not even be built (e.g. no Gmail account for that user) the error
+only went to the server console, never to a job row.
+
+What changed:
+
+- `POST /api/campaigns/[id]/control` with `start` / `retry` now dispatches
+  immediately after flipping to `RUNNING`, bounded to ~20s
+  (`tickOutboundForCampaign` in `src/lib/worker.ts`). A small campaign is
+  sent before the response returns; the worker picks up the rest on big
+  campaigns. A dispatch failure is returned as `dispatchError` and shown
+  in the campaign page, instead of failing silently.
+- New `GET/POST /api/worker/tick` — runs outbound sending only (no inbound
+  / automations, so a slow inbox poll can never block dispatch). Auth: a
+  logged-in user, or `Authorization: Bearer <CRON_SECRET>`. Set
+  `CRON_SECRET` in Vercel and point a Vercel Cron job or an external
+  monitor at this endpoint every minute as a backstop.
+- Mailer-setup failures are now written onto the QUEUED jobs
+  (`markQueuedError`), so the Diagnostics column shows the real reason
+  instead of "—".
+- Gmail send and Google token refresh now time out after 20s / 15s; a hung
+  Google call used to stall the whole worker tick.
+- `retry` on a `PAUSED` campaign now correctly resumes it (`RUNNING`)
+  instead of staying `PAUSED`.
+- The campaign page no longer claims a "connected Google Workspace
+  account" when no Gmail account is connected for that campaign's owner;
+  the status API now reports `gmailConnected` and the banner warns instead.
+
+Important: Gmail is connected **per Solvrex user** (the user who was
+logged in during OAuth), not per Gmail address. Connecting
+`ananyagiri257@gmail.com` while logged in as another Solvrex user does
+not connect it for that user's campaigns — Settings must show "Active"
+for the user who owns the campaign, or `start` will refuse with
+"Connect a Gmail account in Settings before sending".
 
 ```powershell
 npm test

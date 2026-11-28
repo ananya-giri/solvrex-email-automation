@@ -110,7 +110,13 @@ export default function CampaignLive({ id, name }: { id: string; name: string })
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action }),
       });
-      if (!r.ok) setErr((await r.json()).error || 'Action failed');
+      const data = await r.json().catch(() => ({} as any));
+      if (!r.ok) setErr(data.error || 'Action failed');
+      // The campaign is RUNNING, but immediate dispatch hit a problem
+      // (e.g. Gmail not connected for this user). Show it instead of
+      // leaving the queue at 0% with no explanation.
+      else if (data.dispatchError)
+        setErr(`Started, but dispatch hit a problem: ${data.dispatchError}`);
     } catch (e: any) {
       setErr(e.message || 'Request failed');
     } finally {
@@ -233,7 +239,7 @@ export default function CampaignLive({ id, name }: { id: string; name: string })
       {/* Mode Banner */}
       <div
         className={`p-4 rounded-2xl border text-xs flex items-center justify-between ${
-          isGmail
+          isGmail && d.gmailConnected
             ? 'bg-emerald-50/80 border-emerald-200 text-emerald-900'
             : 'bg-amber-50/80 border-amber-200 text-amber-900'
         }`}
@@ -242,7 +248,9 @@ export default function CampaignLive({ id, name }: { id: string; name: string })
           <ShieldCheck className="w-4 h-4 shrink-0" />
           <span>
             {isGmail
-              ? 'Gmail Mode: Emails are verified and safely sent through your connected Google Workspace account.'
+              ? d.gmailConnected
+                ? 'Gmail Mode: Emails are verified and safely sent through your connected Google Workspace account.'
+                : 'Gmail Mode: No Gmail account is connected for this user — connect it in Settings before sending, or Send All will fail.'
               : 'Simulation Mode: Emails and attachments are verified and safely mocked. No real emails leave this server.'}
           </span>
         </div>

@@ -35,6 +35,13 @@ export interface Store {
     }
   ): Promise<void>;
   loadFile(job: Job): Promise<Buffer>;
+  /** Record a dispatch-setup failure on QUEUED jobs so the UI can show it
+   * instead of leaving them QUEUED with Attempts 0 and no diagnostics. */
+  markQueuedError?(
+    campaignId: string,
+    error: string,
+    nextAttemptAt?: number
+  ): Promise<void>;
 }
 
 export type JobDraft = Omit<Job, 'id' | 'attempts'>;
@@ -85,16 +92,27 @@ export function buildJobs(
   });
 }
 
-/** Process due jobs with bounded retries and Gmail rate-limit handling. */
+/** Process due jobs with bounded retries and Gmail rate-limit handling.
+ * `opts.deadlineMs` caps how long one call may run (used by the control
+ * route's immediate dispatch, so "Send All" returns promptly on big
+ * campaigns; the worker / tick endpoint picks up the rest). */
 export async function processCampaign(
   s: Store,
   mailer: Mailer,
   id: string,
   maxAttempts = 3,
   baseDelayMs = 60_000,
-  now: () => number = Date.now
+  now: () => number = Date.now,
+  opts: { deadlineMs?: number } = {}
 ) {
+  const deadline =
+    opts.deadlineMs !== undefined ? Date.now() + opts.deadlineMs : null;
+
   for (;;) {
+    if (deadline !== null && Date.now() > deadline) {
+      return { stopped: false, deadlineReached: true };
+    }
+
     if ((await s.campaignStatus(id)) !== 'RUNNING') {
       return { stopped: true };
     }

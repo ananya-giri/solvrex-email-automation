@@ -2,7 +2,7 @@ import type { Db } from './db';
 import type { JobDraft } from './processor';
 
 const T: Record<string, Record<string, string>> = {
-  start: { APPROVED: 'RUNNING' }, retry: { RUNNING: 'RUNNING', PAUSED: 'PAUSED', COMPLETED: 'RUNNING' }, pause: { RUNNING: 'PAUSED' }, resume: { PAUSED: 'RUNNING' },
+  start: { APPROVED: 'RUNNING' }, retry: { RUNNING: 'RUNNING', PAUSED: 'RUNNING', COMPLETED: 'RUNNING' }, pause: { RUNNING: 'PAUSED' }, resume: { PAUSED: 'RUNNING' },
   cancel: { APPROVED: 'CANCELLED', RUNNING: 'CANCELLED', PAUSED: 'CANCELLED' },
 };
 export type Action = 'start' | 'pause' | 'resume' | 'cancel' | 'retry';
